@@ -26,3 +26,19 @@ unacceptable content, and reference channels.
 Duration ranges, pacing, caption placement, music direction, identity rules, and
 reference examples in the catalog are editorial defaults. Change them through
 an explicit channel-profile revision after owner review.
+
+## How the golden references are used
+
+Each format has named reference channels and a short list of broad benchmark
+traits. The pipeline creator freezes those traits into the channel identity
+contract and passes them to the final visual review. The reviewer compares every
+sampled broad-review batch to the written traits and the frozen channel identity,
+then records evidence frame IDs and a pass, fail, or not-observable result.
+Those receipts are part of the existing visual QA gate.
+
+The reference videos are not downloaded or supplied to the reviewer, so this is
+a trait-based editorial comparison, not a pixel-level comparison or a claim that
+the reviewer watched those external videos. The frozen channel profile is reused
+on every episode; final QA checks sampled scenes against that identity so
+unexplained visual drift within a video can fail review. Audio identity remains
+checked by the existing audio path, not by visual review.

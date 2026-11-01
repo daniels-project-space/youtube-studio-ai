@@ -10,28 +10,67 @@ export interface ChannelFormatStandard {
   readonly recurringCharacters: string;
   readonly music: string;
   readonly unacceptable: readonly string[];
-  /** Provisional editorial references; never endorsements or copying targets. */
-  readonly goldenReferences: readonly { readonly name: string; readonly url: string }[];
+  /** Provisional editorial references; compare broad traits, never copy expression. */
+  readonly goldenReferences: readonly {
+    readonly name: string;
+    readonly url: string;
+    readonly benchmarkTraits: readonly string[];
+  }[];
 }
 
 const REF = {
-  kurzgesagt: { name: "Kurzgesagt", url: "https://www.youtube.com/@kurzgesagt" },
-  vox: { name: "Vox", url: "https://www.youtube.com/@Vox" },
-  veritasium: { name: "Veritasium", url: "https://www.youtube.com/@veritasium" },
-  lofiGirl: { name: "Lofi Girl", url: "https://www.youtube.com/@LofiGirl" },
-  honestGuys: { name: "The Honest Guys", url: "https://www.youtube.com/@TheHonestGuys" },
-  tedEd: { name: "TED-Ed", url: "https://www.youtube.com/@TEDEd" },
-  minutePhysics: { name: "minutephysics", url: "https://www.youtube.com/@minutephysics" },
-  crashCourse: { name: "CrashCourse", url: "https://www.youtube.com/@crashcourse" },
-  historyDose: { name: "History Dose", url: "https://www.youtube.com/@HistoryDose" },
-  sesameStreet: { name: "Sesame Street", url: "https://www.youtube.com/@SesameStreet" },
-  natGeo: { name: "National Geographic", url: "https://www.youtube.com/@NatGeo" },
-  infographicsShow: { name: "The Infographics Show", url: "https://www.youtube.com/@TheInfographicsShow" },
+  kurzgesagt: {
+    name: "Kurzgesagt", url: "https://www.youtube.com/@kurzgesagt",
+    benchmarkTraits: ["one clear explanatory arc", "readable diagrams and visual metaphors", "consistent illustration language"],
+  },
+  vox: {
+    name: "Vox", url: "https://www.youtube.com/@Vox",
+    benchmarkTraits: ["evidence-led explainer structure", "context before conclusion", "restrained labels tied to the claim"],
+  },
+  veritasium: {
+    name: "Veritasium", url: "https://www.youtube.com/@veritasium",
+    benchmarkTraits: ["question-led progression", "visible demonstrations where useful", "a result explained in context"],
+  },
+  lofiGirl: {
+    name: "Lofi Girl", url: "https://www.youtube.com/@LofiGirl",
+    benchmarkTraits: ["recognizable recurring scene", "subtle ambient motion", "uninterrupted listening-first pacing"],
+  },
+  honestGuys: {
+    name: "The Honest Guys", url: "https://www.youtube.com/@TheHonestGuys",
+    benchmarkTraits: ["gentle narration", "spacious pauses", "low-stimulation transitions"],
+  },
+  tedEd: {
+    name: "TED-Ed", url: "https://www.youtube.com/@TEDEd",
+    benchmarkTraits: ["one focused question or idea", "compact animated explanation", "clear payoff"],
+  },
+  minutePhysics: {
+    name: "minutephysics", url: "https://www.youtube.com/@minutephysics",
+    benchmarkTraits: ["simple diagrams", "one concept per visual beat", "short, legible labels"],
+  },
+  crashCourse: {
+    name: "CrashCourse", url: "https://www.youtube.com/@crashcourse",
+    benchmarkTraits: ["organized lesson sections", "consistent teaching voice and graphics", "brief recaps that reinforce learning"],
+  },
+  historyDose: {
+    name: "History Dose", url: "https://www.youtube.com/@HistoryDose",
+    benchmarkTraits: ["compact historical arc", "clear temporal and place context", "scene changes that follow the story"],
+  },
+  sesameStreet: {
+    name: "Sesame Street", url: "https://www.youtube.com/@SesameStreet",
+    benchmarkTraits: ["warm character-led teaching", "repetition that supports learning", "safe participation cues"],
+  },
+  natGeo: {
+    name: "National Geographic", url: "https://www.youtube.com/@NatGeo",
+    benchmarkTraits: ["observational real-world storytelling", "clear place and human context", "restrained treatment of serious subjects"],
+  },
+  infographicsShow: {
+    name: "The Infographics Show", url: "https://www.youtube.com/@TheInfographicsShow",
+    benchmarkTraits: ["one legible central idea", "simplified visual sequence", "clear progression from setup to payoff"],
+  },
 } as const;
 
-const LONG = [60, 3600] as const;
 const SHORT = [15, 60] as const;
-const STANDARD_RUBRIC = "Compare only broad format traits: clarity, pacing, caption legibility, visual hierarchy, and continuity. Do not reproduce exact wording, scenes, characters, logos, layouts, or music.";
+const STANDARD_RUBRIC = "Compare broad format traits: clarity, pacing, caption legibility, visual hierarchy, and continuity. References are editorial benchmarks, not endorsements. Do not reproduce exact wording, scenes, characters, logos, layouts, or music.";
 const REQUIRED_FORMAT_MODULES: Readonly<Record<FamilyKey, readonly string[]>> = {
   narrated_stock: ["topic_select", "script_gen", "story_spine", "timeline_assemble"],
   cinematic: ["script_gen", "visual_matter", "novita_render_video", "timeline_assemble"],
@@ -175,19 +214,33 @@ export function channelFormatStandard(family: FamilyKey): ChannelFormatStandard 
 /** Confirm the actual selected family graph includes its established format modules. */
 export function channelFormatModuleFindings(family: FamilyKey, modules: readonly string[]): string[] {
   const selected = new Set(modules);
-  return REQUIRED_FORMAT_MODULES[family]
+  const mandatoryFormatModules = ["channel_format_identity", "qa_visual"] as const;
+  return [...mandatoryFormatModules, ...REQUIRED_FORMAT_MODULES[family]]
     .filter((module) => !selected.has(module))
     .map((module) => `selected ${family} pipeline is missing required format module ${module}`);
 }
 
-/** Final visual-review criterion: references inform format comparison without copying expression. */
-export function channelFormatReferenceCriterion(family: FamilyKey): { id: string; scope: "global"; criterion: string } {
+/** Final visual-review criterion: sampled frames are checked against the named format anchors and frozen channel identity. */
+export function channelFormatReferenceCriterion(
+  family: FamilyKey,
+  frozenIdentity?: Readonly<{ visualIdentity?: unknown; recurringCharacterIds?: unknown }>,
+): { id: string; scope: "global"; criterion: string } {
   const standard = channelFormatStandard(family);
-  const references = standard.goldenReferences.map(({ name, url }) => `${name} (${url})`).join("; ");
+  const references = standard.goldenReferences
+    .map(({ name, url, benchmarkTraits }) => `${name} (${url}) — benchmark traits: ${benchmarkTraits.join(", ")}`)
+    .join("; ");
+  const visualIdentity = typeof frozenIdentity?.visualIdentity === "string" ? frozenIdentity.visualIdentity.trim() : "";
+  const characterIds = Array.isArray(frozenIdentity?.recurringCharacterIds)
+    ? frozenIdentity.recurringCharacterIds.filter((value): value is string => typeof value === "string").join(", ")
+    : "";
+  const identity = [
+    visualIdentity ? `frozen channel visual identity: ${visualIdentity}` : "",
+    characterIds ? `recurring character IDs: ${characterIds}` : "",
+  ].filter(Boolean).join("; ");
   return {
     id: `youtube-format-reference-${family}`,
     scope: "global",
-    criterion: `Compare the reviewed video against this format rubric: ${STANDARD_RUBRIC} Format traits: ${standard.pacing} Check visible captions and overlays against: ${standard.captionsAndOverlays} Flag unacceptable patterns only when the sampled evidence supports them: ${standard.unacceptable.join("; ")}. References for broad comparison: ${references}. Judge sampled evidence against these traits; do not imitate specific creative expression. Music mood requires separate audio evidence; this visual review must report it as unobservable.`,
+    criterion: `Compare every sampled broad-review batch against the format and named-channel benchmarks below. ${STANDARD_RUBRIC} Target format: ${standard.audienceOutcome}; pacing: ${standard.pacing}; captions/overlays: ${standard.captionsAndOverlays}. Compare the visible result to the named references only through their listed broad traits; the reference videos themselves are not supplied, so do not claim direct frame-to-frame comparison or access to them. ${identity ? `Also check this video against its frozen channel identity: ${identity}. This same identity contract is reused across episodes; unexplained visual drift within the sampled video fails.` : "Check that the same channel identity remains coherent across all sampled scenes."} Flag unacceptable patterns only when sampled evidence supports them: ${standard.unacceptable.join("; ")}. References: ${references}. Do not imitate specific creative expression. Narrator voice and music are audio-only requirements; this visual criterion excludes them because the separate audio QA stage owns those checks.`,
   };
 }
 
@@ -196,7 +249,10 @@ export function channelFormatPromptGuidance(identity: unknown): string | undefin
   const row = identity as Record<string, unknown>;
   const standard = row.standard as ChannelFormatStandard | undefined;
   if (typeof row.family !== "string" || !standard) return undefined;
-  return `Frozen ${row.family} format: ${standard.audienceOutcome} Length ${standard.lengthSeconds.join("–")} seconds, ${standard.aspectRatio}. Pacing: ${standard.pacing} Captions/overlays: ${standard.captionsAndOverlays} Recurring identity: ${String(row.visualIdentity ?? standard.recurringCharacters)} Music: ${standard.music} Avoid: ${standard.unacceptable.join("; ")}`;
+  const references = standard.goldenReferences
+    .map(({ name, benchmarkTraits }) => `${name}: ${benchmarkTraits.join(", ")}`)
+    .join("; ");
+  return `Frozen ${row.family} format: ${standard.audienceOutcome} Length ${standard.lengthSeconds.join("–")} seconds, ${standard.aspectRatio}. Pacing: ${standard.pacing} Captions/overlays: ${standard.captionsAndOverlays} Recurring identity: ${String(row.visualIdentity ?? standard.recurringCharacters)} Music: ${standard.music} Avoid: ${standard.unacceptable.join("; ")} Broad reference benchmarks: ${references}. Use only these general format traits; never copy a reference channel's specific expression.`.slice(0, 1800);
 }
 
 /** Structured per-video identity contract, frozen from the channel's stable profile. */
@@ -218,7 +274,7 @@ export function buildChannelVideoIdentityContract(input: {
     standard,
     references: standard.goldenReferences,
     referenceRubric: STANDARD_RUBRIC,
-    consistencyRule: "Reuse this exact identity contract in every scene and every episode; changes require an explicit channel-profile revision.",
+    consistencyRule: "Reuse this exact identity contract in every scene and every episode; compare sampled scenes against it in final QA. Changes require an explicit channel-profile revision.",
   };
 }
 

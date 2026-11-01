@@ -5162,7 +5162,10 @@ export const qaVisual: Block = {
     ].filter(Boolean).join("; ") || undefined;
     const reviewReferenceCriteria = [
       ...(frozenFormatIdentity && typeof frozenFormatIdentity === "object"
-        ? [channelFormatReferenceCriterion((frozenFormatIdentity as Record<string, unknown>).family as FamilyKey)]
+        ? [channelFormatReferenceCriterion(
+            (frozenFormatIdentity as Record<string, unknown>).family as FamilyKey,
+            frozenFormatIdentity as { visualIdentity?: unknown; recurringCharacterIds?: unknown },
+          )]
         : []),
       ...(channelReviewProfile.identityReferenceCriterion
         ? [channelReviewProfile.identityReferenceCriterion]
