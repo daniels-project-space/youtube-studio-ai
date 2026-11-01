@@ -89,6 +89,7 @@ import {
 } from "./pipelineCompiler";
 import type { GenerationProfileId } from "./runtimeCapability";
 import { projectYuE2Pipeline, selectYuE2Pipeline, type YuE2PipelineSelection } from "./yue2PipelineSelection";
+import { channelFormatModuleFindings, channelFormatStandard } from "./channelFormatStandards";
 
 export interface DesignOptions {
   family: FamilyKey;
@@ -1315,6 +1316,15 @@ export function designPipelineCore(
   }
 
   const contentLane = manifest.contentLane;
+  // Freeze the canonical format and identity contract at channel creation;
+  // QA and Golden resolve their expectations from this same standards catalog.
+  const formatStandard = channelFormatStandard(opts.family);
+  pipeline = [
+    { block: "channel_format_identity", params: { family: opts.family, standard: formatStandard } },
+    ...pipeline.filter((entry) => entry.block !== "channel_format_identity"),
+  ];
+  const formatModuleFindings = channelFormatModuleFindings(opts.family, pipeline.map((entry) => entry.block));
+  if (formatModuleFindings.length) throw new Error(formatModuleFindings.join("; "));
   assertPipelineMatchesContentLane(contentLane, pipeline);
   pipeline = injectContentLaneIntoPipeline(pipeline, contentLane);
   assertMinimumVideoFoundation({ family: opts.family, contentLane, pipeline });

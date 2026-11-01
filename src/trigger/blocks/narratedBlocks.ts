@@ -47,6 +47,11 @@ import {
 import { laneQualityPolicy, resolveContentLane } from "@/engine/contentLane";
 import { certifiedFamilyAdmission } from "@/engine/certifiedFamilyAdmission";
 import {
+  channelFormatQualityFindings,
+  channelFormatReferenceCriterion,
+} from "@/engine/channelFormatStandards";
+import type { FamilyKey } from "@/engine/families";
+import {
   ChannelProgramRouteRunSeedSchema,
   channelProgramRouteRunSeedFingerprint,
   parseChannelProgramRouteRunSeed,
@@ -4617,6 +4622,40 @@ export const qaVisual: Block = {
     if ((p.width ?? 0) < 640 || (p.height ?? 0) < 360) {
       throw new Error(`qa_visual FAILED (resolution): ${p.width}x${p.height}`);
     }
+    const frozenFormatIdentity = ctx.store["channelFormatIdentity"];
+    let channelFormatEvidenceFindings: string[] = [];
+    let channelFormatFamily: FamilyKey | undefined;
+    if (frozenFormatIdentity && typeof frozenFormatIdentity === "object") {
+      const identity = frozenFormatIdentity as Record<string, unknown>;
+      const family = identity.family as FamilyKey;
+      channelFormatFamily = family;
+      const actualAspect = (p.width ?? 0) / Math.max(1, p.height ?? 1);
+      const aspectRatio = Math.abs(actualAspect - 9 / 16) < 0.04 ? "9:16"
+        : Math.abs(actualAspect - 1) < 0.04 ? "1:1"
+          : Math.abs(actualAspect - 16 / 9) < 0.04 ? "16:9" : "other";
+      const captionCueCount = Number(ctx.store["captionCues"] ?? 0);
+      const musicBrief = ctx.store["musicBrief"] as { musicPrompt?: unknown } | undefined;
+      const findings = channelFormatQualityFindings({
+        family,
+        durationSeconds: p.durationSec,
+        aspectRatio,
+        // Applied captions are not proof that a reviewer checked them.
+        captionReviewed: captionCueCount === 0,
+        musicDescription: typeof musicBrief?.musicPrompt === "string" ? musicBrief.musicPrompt : "",
+      });
+      const blockingFindings = findings.filter((finding) =>
+        finding.startsWith("duration must") || finding.startsWith("aspect ratio must") || finding.startsWith("unacceptable content risk:"),
+      );
+      channelFormatEvidenceFindings = findings.filter((finding) => !blockingFindings.includes(finding));
+      if (blockingFindings.length) throw new Error(`qa_visual FAILED (channel format): ${blockingFindings.join("; ")}`);
+      if (channelFormatEvidenceFindings.length) {
+        ctx.log("qa_visual: channel-format evidence still requires reviewer confirmation", {
+          findings: channelFormatEvidenceFindings,
+        });
+      }
+    } else if (productionQa) {
+      ctx.log("qa_visual: no frozen channel format identity; applying legacy visual QA contract");
+    }
     // QuizShort does not reuse the generic Shorts label as a release shortcut.
     // Its portrait route is an explicit supervised/private admission and must
     // carry a render-declared opening hook that final QA can bind to the exact
@@ -5122,6 +5161,9 @@ export const qaVisual: Block = {
       serializedVisualReviewContext,
     ].filter(Boolean).join("; ") || undefined;
     const reviewReferenceCriteria = [
+      ...(frozenFormatIdentity && typeof frozenFormatIdentity === "object"
+        ? [channelFormatReferenceCriterion((frozenFormatIdentity as Record<string, unknown>).family as FamilyKey)]
+        : []),
       ...(channelReviewProfile.identityReferenceCriterion
         ? [channelReviewProfile.identityReferenceCriterion]
         : []),
@@ -5461,6 +5503,19 @@ export const qaVisual: Block = {
         : {}),
       log: (message) => ctx.log(message),
     });
+    if (channelFormatFamily) {
+      const formatReview = visualReview.referenceCriteria.find(
+        (criterion) => criterion.id === `youtube-format-reference-${channelFormatFamily}`,
+      );
+      if (formatReview?.verdict === "pass") {
+        channelFormatEvidenceFindings = channelFormatEvidenceFindings.filter(
+          (finding) => !finding.startsWith("captions require human review"),
+        );
+      }
+      if (formatReview?.verdict !== "pass") {
+        channelFormatEvidenceFindings.push("channel format reference rubric did not receive a passing evidence-backed review");
+      }
+    }
     // Close the final-master TOCTOU window opened by frame extraction and the
     // independent visual reviewer. A changed master cannot retain this review.
     const finalMasterSha256AfterVisualReview = await sha256ShotAnalysisSource(video);
@@ -7403,6 +7458,7 @@ export const qaVisual: Block = {
       qaPassed: true,
       qaReport: {
         ...report,
+        ...(channelFormatEvidenceFindings.length ? { channelFormatEvidenceFindings } : {}),
         ...(visualSequenceEvidenceOmission
           ? { visualSequenceEvidenceOmission }
           : {}),

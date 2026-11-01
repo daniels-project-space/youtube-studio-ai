@@ -178,7 +178,7 @@ const SHORTS_PROOFS: TextProof[] = [
 /* ============================ categories ============================= */
 
 const CATEGORY: Record<string, string> = {
-  "channel-planner": "Pre-production", "topic-intel": "Pre-production", "show-bible": "Pre-production", script: "Pre-production", guard: "Pre-production", "chess-replay-private-review": "Pre-production", "children-video-treatment": "Pre-production",
+  "channel-planner": "Pre-production", "topic-intel": "Pre-production", "show-bible": "Pre-production", script: "Pre-production", guard: "Pre-production", "chess-replay-private-review": "Pre-production", "children-video-treatment": "Pre-production", "youtube-channel-format-standards": "Pre-production",
   loreshort: "Video Engines", lofi: "Video Engines", quiz: "Video Engines", cinematic: "Video Engines", documotion: "Video Engines", "speech-tv": "Video Engines", whiteboard: "Video Engines", comic: "Video Engines", shorts: "Video Engines", "videocraft-novita": "Video Engines",
   thumbnail: "Visual", "package-opening-proof": "Visual", visuals: "Visual", "studio-assets": "Visual", motioncraft: "Visual", inserts: "Visual", "imagecraft-novita": "Visual",
   narration: "Audio",
@@ -687,6 +687,28 @@ function ModuleCard({ module: m }: { module: GoldenModule }) {
           {destination ? <Link href={destination.href}>{destination.label}<span aria-hidden="true">↗</span></Link> : null}
         </div>
         {contract ? <ModuleContract contract={contract} /> : null}
+        {m.channelFormats?.length ? (
+          <section className={styles.moduleEvidence} aria-label="YouTube channel format standards">
+            <header><span>Format standards</span><small>Canonical creator, identity, and quality rules</small></header>
+            <div className={styles.moduleGrid}>
+              {m.channelFormats.map(({ family, standard }) => (
+                <article key={family}>
+                  <h4>{family.replaceAll("_", " ")}</h4>
+                  <p><strong>Audience and outcome:</strong> {standard.audienceOutcome}</p>
+                  <p><strong>Length and canvas:</strong> {standard.lengthSeconds[0]}–{standard.lengthSeconds[1]} seconds · {standard.aspectRatio}</p>
+                  <p><strong>Pacing:</strong> {standard.pacing}</p>
+                  <p><strong>Captions and overlays:</strong> {standard.captionsAndOverlays}</p>
+                  <p><strong>Recurring identity:</strong> {standard.recurringCharacters}</p>
+                  <p><strong>Music:</strong> {standard.music}</p>
+                  <p><strong>Unacceptable:</strong> {standard.unacceptable.join("; ")}</p>
+                  <p><strong>Provisional references:</strong> {standard.goldenReferences.map((reference, index) => (
+                    <span key={reference.url}>{index ? ", " : ""}<a href={reference.url} target="_blank" rel="noreferrer">{reference.name}</a></span>
+                  ))}</p>
+                </article>
+              ))}
+            </div>
+          </section>
+        ) : null}
         <div className={styles.moduleFacts}>
           <div data-warning={executionIsWarning}>
             <small>Runtime binding</small>

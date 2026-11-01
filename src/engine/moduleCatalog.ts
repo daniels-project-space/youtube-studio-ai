@@ -37,6 +37,13 @@ export interface ModuleSpec {
 /** Ordered, de-duplicated set of every module the builder can place + tune. */
 export const MODULE_CATALOG: ModuleSpec[] = [
   {
+    block: "channel_format_identity",
+    label: "Channel Format and Identity Contract",
+    description: "Freezes the selected channel's canonical audience, canvas, pacing, captions, music, recurring identity, and safety standard for each video.",
+    optional: false,
+    params: [],
+  },
+  {
     block: "synthetic_scenario",
     label: "Fictional AI Scenario",
     description: "Locks an explicit fictional town, decision, or AI POV contract before writing; the profile is selected in the channel form rather than via free-form overrides.",

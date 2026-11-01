@@ -267,6 +267,8 @@ const CREW_GROUNDING_CONSUMES = [
   "channelProfile",
   // Read when resolving the channel's crew and role profiles.
   "channelProgramRoute",
+  // Stable per-video standard produced first by the format identity stage.
+  "channelFormatIdentity",
 ] as const;
 
 /**
@@ -275,6 +277,11 @@ const CREW_GROUNDING_CONSUMES = [
  * denies every store read outside `consumes` + this exact list.
  */
 export const MODULE_CONTRACTS: Readonly<Record<string, ModuleContractOverride>> = {
+  channel_format_identity: contract(["channelFormatIdentity"], {
+    providerProfiles: [local],
+    maxCostUsd: 0,
+    qualityRequired: true,
+  }),
   topic_select: contract(["topic.selected"], {
     optionalConsumes: [
       // Read at run time and never declared: the runner's Proxy refuses an
@@ -745,6 +752,7 @@ export const MODULE_CONTRACTS: Readonly<Record<string, ModuleContractOverride>> 
       // no route needs to produce all of them.
       "timedScript", "narrativeBeats", "continuityLedger", "shotList", "dpVisualSpecs", "editorEdl", "storyCoverage", "storySpineFingerprint", "episodeGraph",
       "assetQaReport", "shotQaReport",
+      "channelFormatIdentity",
       // No healAttempt: declared and never read here (healHints is what the
       // re-running block actually receives).
       // Durable provenance from story_spine / short_strategy is reused when it

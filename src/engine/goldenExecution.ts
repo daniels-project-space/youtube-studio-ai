@@ -134,6 +134,11 @@ export const CATALOG_EXECUTION_BINDINGS: Readonly<Record<string, CatalogExecutio
       },
     ]),
   ),
+  "youtube-channel-format-standards": {
+    kind: "pipeline-module",
+    executableIds: ["channel_format_identity"],
+    note: "Shared channel-format standard and per-video identity contract used by automatic family selection and quality checks.",
+  },
   loreshort: { kind: "pipeline-module", executableIds: ["lore_short"] },
   "episode-graph": { kind: "pipeline-module", executableIds: ["episode_graph"] },
   "self-contained-story": {

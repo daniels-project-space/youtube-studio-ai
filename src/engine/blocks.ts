@@ -55,12 +55,14 @@ import { sceneCompilerBlocks } from "@/trigger/blocks/sceneCompilerBlocks";
 import { chessReplayBlocks } from "@/trigger/blocks/chessReplayBlocks";
 import { syntheticScenarioBlocks } from "@/trigger/blocks/syntheticScenarioBlocks";
 import { emitBundle } from "@/trigger/blocks/bundleBlocks";
+import { channelFormatIdentity } from "@/trigger/blocks/channelFormatIdentity";
 
 let registered = false;
 
 /** Idempotently register all blocks. Safe to call multiple times. */
 export function registerAllBlocks(): void {
   if (registered) return;
+  register(channelFormatIdentity);
   // Template C (Lofi) blocks. metadata + thumbnail_gen come from the
   // competitor-intelligence engine below, NOT from lofiBlocks.
   for (const b of lofiBlocks) register(b);

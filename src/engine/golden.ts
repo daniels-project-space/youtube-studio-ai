@@ -498,6 +498,10 @@ export interface GoldenModule {
   how: string;
   /** The QA gates that protect its output. */
   gates: string[];
+  /** Channel examples shown as provisional editorial references. */
+  referenceChannels?: { name: string; url: string }[];
+  /** Canonical, complete creative brief for every selectable YouTube format. */
+  channelFormats?: { family: string; standard: typeof YOUTUBE_CHANNEL_FORMAT_STANDARDS[keyof typeof YOUTUBE_CHANNEL_FORMAT_STANDARDS] }[];
   /**
    * EDITORIAL LABEL ONLY — this is NOT a runtime gate. `"reference"`,
    * `"registered"`, and `"active"` record a curator's judgment for this
@@ -518,6 +522,29 @@ export interface GoldenModule {
 }
 
 export const GOLDEN_MODULES: GoldenModule[] = [
+  {
+    key: "youtube-channel-format-standards",
+    stage: "channel-identity",
+    title: "YouTube Channel Format Standards — Shared Identity and QA Contract",
+    engine: "Canonical family-keyed standard catalog → automatic pipeline identity contract → deterministic QA expectations",
+    how:
+      "Every automatically designed channel resolves one canonical audience, duration, canvas, pace, caption, identity, music, and safety standard. " +
+      "The same record feeds the channel_format_identity module, quality checks, and Golden references; reference channels are provisional examples for human approval. " +
+      "Official format and policy sources are linked in docs/youtube-channel-format-standards.md.",
+    gates: [
+      "every creator-selected family has exactly one canonical standard",
+      "every automatically designed pipeline begins with channel_format_identity",
+      "quality checks use the same duration, canvas, caption-review, and safety rules",
+      "per-video identity carries stable channel visuals, narrator, and recurring character identifiers",
+      "Golden reference channels remain editable and never imply endorsement",
+    ],
+    referenceChannels: [...new Map(
+      Object.values(YOUTUBE_CHANNEL_FORMAT_STANDARDS).flatMap((standard) => standard.goldenReferences)
+        .map((reference) => [reference.url, reference]),
+    ).values()],
+    channelFormats: Object.entries(YOUTUBE_CHANNEL_FORMAT_STANDARDS).map(([family, standard]) => ({ family, standard })),
+    status: "reference",
+  },
   // Channel setup is now modeled as family-aware mini-module contracts. They
   // remain reference-only until resumable executors and immutable proof
   // receipts exist; catalog presence must not be confused with qualification.
@@ -1582,3 +1609,4 @@ export const NICHE_PRESETS: Record<string, NichePreset> = {
 export function nichePreset(key?: string): NichePreset | undefined {
   return key ? NICHE_PRESETS[key] : undefined;
 }
+import { YOUTUBE_CHANNEL_FORMAT_STANDARDS } from "./channelFormatStandards";

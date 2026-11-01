@@ -48,6 +48,8 @@ export interface CrewContext {
   sourceAudioDna?: Partial<StyleDNA["audio"]> | null;
   /** Resolved per-channel role controls; must influence the actual brief. */
   roleDirectives?: string;
+  /** Canonical frozen format guidance consumed by each crew role. */
+  channelFormatGuidance?: string;
   /** Only the opt-in arrangement composer uses these explicit, typed constraints. */
   musicIntent?: MusicArrangementIntent;
   /** Bounded, immutable serial-episode continuity (when the route owns one). */
@@ -65,6 +67,7 @@ function header(bible: ShowBible, ctx: CrewContext): string {
     bible.avoidInSpace.length ? `NEVER do (fails here): ${bible.avoidInSpace.join("; ")}` : "",
     ctx.dnaDigest ?? "",
     ctx.roleDirectives ? `Operator role directives: ${ctx.roleDirectives}` : "",
+    ctx.channelFormatGuidance ? `CHANNEL FORMAT STANDARD (follow across scenes and episodes): ${ctx.channelFormatGuidance}` : "",
     `Video topic: "${ctx.topic}".`,
     ctx.serializedEpisodeContext ?? "",
     ctx.targetSeconds ? `Target length: ~${Math.round(ctx.targetSeconds / 60)} min.` : "",

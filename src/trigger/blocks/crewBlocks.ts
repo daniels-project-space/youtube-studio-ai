@@ -22,6 +22,7 @@ import {
   parseFrozenChannelProfile,
   type ChannelProfile,
 } from "@/engine/channelProfile";
+import { channelFormatPromptGuidance } from "@/engine/channelFormatStandards";
 import { resolveCrew, type ResolvedCrew } from "@/lib/crew/crewProfile";
 import type { CrewRoleId } from "@/lib/crew/roles";
 import { resolveDirectorConfig } from "@/lib/crew/director";
@@ -363,6 +364,15 @@ function crewCtx(
   roleDirectives?: unknown,
 ): CrewContext {
   const serializedEpisodeContext = serializedProgramEpisodeContextForStage(ctx, "crew");
+  const formatIdentity = ctx.store["channelFormatIdentity"];
+  const formatGuidance = channelFormatPromptGuidance(formatIdentity);
+  if (formatIdentity && typeof formatIdentity === "object") {
+    const frozenFamily = (formatIdentity as Record<string, unknown>).family;
+    const activeFamily = (ctx.params["family"] ?? ctx.store["family"]) as string | undefined;
+    if (activeFamily && frozenFamily !== activeFamily) {
+      throw new Error(`crew format identity family ${String(frozenFamily)} does not match active ${activeFamily}`);
+    }
+  }
   return {
     topic: topicOf(ctx),
     family: (ctx.params["family"] as string | undefined) ?? "narrated_stock",
@@ -377,6 +387,7 @@ function crewCtx(
     styleGrammar: g.styleGrammar,
     sourceAudioDna: g.dna?.audio ?? null,
     roleDirectives: roleDirectives ? JSON.stringify(roleDirectives) : undefined,
+    channelFormatGuidance: formatGuidance,
     serializedEpisodeContext: serializedEpisodeContext
       ? renderSerializedProgramEpisodeContextForPrompt(serializedEpisodeContext)
       : undefined,
