@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MinimumVideoFoundationCard } from "@/components/MinimumVideoFoundationCard";
+import { ChannelFormatStandardPreview } from "@/components/ChannelFormatStandardPreview";
 import { NICHES, getNiche } from "@/lib/nicheCatalog";
 import { nichePreset } from "@/engine/golden";
 import {
@@ -1563,6 +1564,19 @@ export default function NewChannelWizard() {
                       : "Complete the brief"}</strong></span>
             </div>
           </section> : <div className={styles.noRoute}><strong>Choose an admitted route</strong><span>The territory’s default format is currently held. Open the catalog and make an explicit compatible choice.</span></div>}
+
+          {family && fam && <ChannelFormatStandardPreview
+            family={family}
+            classNames={{
+              formatStandard: styles.formatStandard,
+              formatStandardBody: styles.formatStandardBody,
+              formatStandardModules: styles.formatStandardModules,
+              formatStandardReferences: styles.formatStandardReferences,
+            }}
+            modulePath={supervisedAdmission
+              ? activeReviewOnlyStages
+              : pipelinePreview.status === "ready" ? pipelinePreview.blocks : null}
+          />}
 
           {fam && !supervisedAdmission && pipelinePreview.status !== "ready" && (
             <div className={styles.pipelineStatus} data-state={pipelinePreview.status} role={pipelinePreview.status === "error" ? "alert" : "status"}>

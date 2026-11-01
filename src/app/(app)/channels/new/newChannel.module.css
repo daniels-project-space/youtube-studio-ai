@@ -146,6 +146,24 @@
 .routeCatalog > summary strong { font-size: .72rem; font-weight: 650; }
 .routeCatalog > summary small { color: var(--color-faint); font-size: .6rem; }
 .routeCatalog > summary b { color: var(--creator-tone); font: 600 .58rem/1 var(--font-mono); }
+.formatStandard { overflow: hidden; border: 1px solid var(--color-border); border-radius: 14px; background: rgba(12,16,27,.56); }
+.formatStandard > summary { display: flex; min-height: 48px; align-items: center; justify-content: space-between; gap: .8rem; padding: .62rem .78rem; cursor: pointer; list-style: none; }
+.formatStandard > summary::-webkit-details-marker { display: none; }
+.formatStandard > summary > span { display: grid; min-width: 0; gap: .16rem; }
+.formatStandard > summary strong { font-size: .7rem; font-weight: 650; }
+.formatStandard > summary small { overflow: hidden; color: var(--color-muted); font-size: .61rem; line-height: 1.35; text-overflow: ellipsis; }
+.formatStandard > summary b { flex: 0 0 auto; color: var(--creator-tone); font: 600 .56rem/1 var(--font-mono); }
+.formatStandardBody { display: grid; gap: .62rem; padding: .15rem .78rem .78rem; border-top: 1px solid var(--color-border); }
+.formatStandardBody dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .48rem; margin: 0; }
+.formatStandardBody dl > div { display: grid; align-content: start; gap: .17rem; min-width: 0; }
+.formatStandardBody dt,.formatStandardModules > strong,.formatStandardReferences > strong { color: var(--color-faint); font: 700 .54rem/1.2 var(--font-mono); letter-spacing: .04em; text-transform: uppercase; }
+.formatStandardBody dd { margin: 0; color: var(--color-muted); font-size: .66rem; line-height: 1.42; }
+.formatStandardModules,.formatStandardReferences { display: grid; gap: .3rem; }
+.formatStandardModules ol { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0; padding: 0; list-style: none; counter-reset: module-path; }
+.formatStandardModules li { counter-increment: module-path; display: inline-flex; align-items: center; gap: .3rem; padding: .26rem .42rem; border: 1px solid var(--color-border); border-radius: 999px; color: var(--color-fg); background: rgba(222,235,255,.035); font: 600 .56rem/1.25 var(--font-mono); }
+.formatStandardModules li::before { content: counter(module-path,decimal-leading-zero); color: var(--creator-tone); }
+.formatStandardModules > small,.formatStandardReferences > span { color: var(--color-muted); font-size: .63rem; line-height: 1.45; }
+.formatStandardReferences a { color: var(--creator-tone); text-decoration: underline; text-underline-offset: 2px; }
 .routeGrid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .45rem; padding: .5rem; border-top: 1px solid var(--color-border); }
 .routeCard { display: grid; min-height: 118px; align-content: start; gap: .3rem; padding: .72rem; border: 1px solid var(--color-border); border-radius: 12px; color: inherit; background: rgba(222,235,255,.02); cursor: pointer; text-align: left; }
 .routeCard:hover:not(:disabled) { background: rgba(243,240,232,.026); }
@@ -289,6 +307,7 @@
   .nicheGrid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .nicheCard { min-height: 64px; }
   .routeGrid { grid-template-columns: 1fr; }
+  .formatStandardBody dl { grid-template-columns: 1fr; }
   .subcategoryBar, .selectedRoute { grid-template-columns: 1fr; }
   .routeFacts { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .briefAside { grid-template-columns: 1fr; }
