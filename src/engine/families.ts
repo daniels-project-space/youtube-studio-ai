@@ -124,8 +124,8 @@ export const FAMILIES: Record<FamilyKey, Family> = {
     // non-Google; its thumbnail is the sole sealed exception elsewhere.
     requiresKeys: ["elevenlabs", "novita"],
     defaultThumbnailStyle: "banana",
-    // The standard eight-panel comic reserves direct panel workers plus the
-    // complete final-review envelope at its real teardown-verified ceiling.
+    // The three-minute format default compiles at $7.6196 with the complete
+    // final-review envelope; retain the existing $8 creator floor.
     defaultRunBudgetUsd: 8,
   },
   shorts: {
@@ -190,7 +190,7 @@ export const FAMILIES: Record<FamilyKey, Family> = {
     // Nine beats, each an attested Novita still plus one attested LTX-class i2v
     // clip, finished with the FREE ffmpeg 2K lane (no paid upscale). Budget is
     // a conservative envelope over that bounded shot count, not an invoice.
-    defaultRunBudgetUsd: 12,
+    defaultRunBudgetUsd: 30,
   },
   quizyear: {
     key: "quizyear",
@@ -324,12 +324,12 @@ export const FAMILY_DURATION_CONTRACTS: Readonly<Record<FamilyKey, FamilyDuratio
     rationale: "Guided ambient narration is authored in calm one-minute pacing units.",
   },
   comic: {
-    minimumSeconds: 88,
-    maximumSeconds: 264,
-    defaultSeconds: 176,
-    stepSeconds: 22,
-    inputUnit: "seconds",
-    rationale: "Four to twelve 22-second comic panels preserve a complete visual arc and readable dialogue.",
+    minimumSeconds: 180,
+    maximumSeconds: 420,
+    defaultSeconds: 180,
+    stepSeconds: 30,
+    inputUnit: "minutes",
+    rationale: "A full motion-comic episode uses the independent 3–7 minute landscape format; the comic module supplies story and panels, not the output shape.",
   },
   shorts: {
     minimumSeconds: 15,
@@ -356,12 +356,12 @@ export const FAMILY_DURATION_CONTRACTS: Readonly<Record<FamilyKey, FamilyDuratio
     rationale: "The drawn-cinema board is bounded to ten minutes so every causal beat remains legible and reviewed.",
   },
   loreshort: {
-    minimumSeconds: 36,
-    maximumSeconds: 96,
-    defaultSeconds: 54,
-    stepSeconds: 6,
-    inputUnit: "seconds",
-    rationale: "Six to sixteen six-second first-person lore beats are the complete micro-documentary unit.",
+    minimumSeconds: 180,
+    maximumSeconds: 420,
+    defaultSeconds: 180,
+    stepSeconds: 30,
+    inputUnit: "minutes",
+    rationale: "Full lore stories use a 3–7 minute landscape episode; the separate output-format module owns the selected runtime and aspect ratio.",
   },
   quizyear: {
     minimumSeconds: 80,

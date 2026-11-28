@@ -44,6 +44,8 @@ export interface GoldenStage {
 }
 
 export const GOLDEN_SPINE: GoldenStage[] = [
+  { stage: "output-format", blocks: ["channel_output_format"], note: "Select canvas and duration independently from the story category; the same resolved contract drives each planning, renderer, assembly, and final-length check." },
+  { stage: "channel-identity", blocks: ["channel_format_identity"], note: "Freeze the selected content standard, successful-channel traits, recurring visual identity, narrator, and characters for the current channel video." },
   { stage: "intel", blocks: ["documentary_source_plan", "competitor_research", "topic_select", "serialized_program_episode_context", "quiz_topic_plan", "chess_replay_source"], note: "Pick topics from real outliers + competitor signal, learning-weighted; documentary_source_plan instead selects a bounded official-source episode and seals all seven claim links before Topic Select; an admitted serialized route seals Topic Select's atomic completion into one bounded, route/run/topic-bound continuity receipt before any downstream consumer can run; QuizYear alternatively rotates a curated CC0 Wikidata topic registry with a durable provenance receipt. The registered chess source adapter instead accepts an explicit rights/provenance packet and reconstructs a bounded legal mainline; it is private-review-only and never discovers or authenticates games." },
   { stage: "brief", blocks: ["director_brief", "dp_brief", "editor_brief", "composer_brief", "critic_spec", "curriculum_episode_seed", "story_spine", "episode_graph", "narrative_series_visual_controls", "self_contained_story_plan", "self_contained_story", "learning_contract", "children_show_bible", "children_video_treatment", "casefile_source_packet", "casefile_evidence_shot_map", "source_bound_story_spine", "editorial_evidence_packet", "cinematic_case_sequence_draft", "cinematic_case_sequence_finalize", "cinematic_case_sequence", "synthetic_scenario", "scenario_visual_treatment", "short_strategy"], note: "Show Bible crew and timed story spine; curriculum_episode_seed locks a child-editor-approved age band, one objective, vocabulary/actions, assessment, and original recurring world/characters before Story Spine planning, and emits only a private review receipt; episode_graph locks causal beat-to-scene continuity before render; narrative_series_visual_controls can bind a sealed Series Plan, Episode Graph/Story Spine, and already-accepted character adapters into provider-free shot controls for a future exact serialized route—it neither trains, renders, admits, nor publishes; self_contained_story_plan uses a bounded, critic-approved native storyboard before self_contained_story seals it to its route, topic, and matching renderer; learning_contract turns an approved objective into source-linked demonstrations and retrieval practice; children_show_bible binds that earlier intent into its graph-and-lesson proof; children_video_treatment then emits the typed renderer and thumbnail handoff without owning those consumers; casefile_source_packet admits only an operator-supplied, primary-source- and rights-bound Case Packet with fresh Case Packet and source-use-ledger-bound editorial approval, and can emit only a private human-review draft; casefile_evidence_shot_map additionally binds every factual claim to reviewed current Scene Manifest / ShotPlan targets under an explicit no-gore/no-unsupported-recreation policy; source_bound_story_spine carries those exact reviewed claim/source/citation/treatment bindings into every timed Story Spine shot without generating facts or admitting a family; editorial_evidence_packet provides the smaller shared source/claim/snapshot core for supervised factual explainers while Casefile keeps its separate rights and reconstruction rails; cinematic_case_sequence_draft converts that evidence into source-bound, faceless mannequin multi-shot coverage; cinematic_case_sequence_finalize accepts only a real editor’s matching signature before strict cinematic admission and Novita generation; synthetic_scenario locks an explicitly fictional, assumption-led scenario before writing; scenario_visual_treatment immediately seals the route-derived non-real visual policy before script or visual work; collage Shorts lock claim/source/beat/motion evidence before render." },
   { stage: "write", blocks: ["script_gen", "hook_craft", "chess_script"], note: "Hook-first, CRAFT_RULES applied. The registered chess adapter is a source-only legal-move transcript, not a generic creative script." },
@@ -523,18 +525,39 @@ export interface GoldenModule {
 
 export const GOLDEN_MODULES: GoldenModule[] = [
   {
+    key: "youtube-output-format",
+    stage: "channel-identity",
+    title: "YouTube Output Format — Independent Canvas and Duration",
+    engine: "channel_output_format contract and the automatic pipeline compiler",
+    how:
+      "Selects aspect ratio and target duration independently from content category, subcategory, renderer family, and channel identity. " +
+      "The compiler applies the one selected contract to planning, script length, renderer geometry, assembly, and final duration checks; unsupported renderer combinations fail before execution. " +
+      "Each output profile carries successful-channel references for broad pacing and readability cues only; content-specific references stay in the separate channel-standard module.",
+    gates: [
+      "every automatic channel pipeline resolves channel_output_format before channel_format_identity",
+      "the same selected profile and target reach planning, renderer geometry, assembly, and final length review",
+      "content archetypes do not hardcode output duration or aspect ratio",
+      "output references inform prompts and visual review without imitating channel expression",
+    ],
+    referenceChannels: [...new Map(
+      Object.values(YOUTUBE_OUTPUT_FORMATS).flatMap((profile) => profile.benchmarkReferences)
+        .map((reference) => [reference.url, reference]),
+    ).values()],
+    status: "reference",
+  },
+  {
     key: "youtube-channel-format-standards",
     stage: "channel-identity",
-    title: "YouTube Channel Format Standards — Shared Identity and QA Contract",
-    engine: "Canonical family-keyed standard catalog → automatic pipeline identity contract → deterministic QA expectations",
+    title: "YouTube Channel Content Standards and Identity",
+    engine: "Content category + subcategory standards, channel identity, and deterministic QA",
     how:
-      "Every automatically designed channel resolves one canonical audience, duration, canvas, pace, caption, identity, music, and safety standard. " +
-      "The same record feeds the channel_format_identity module, quality checks, and Golden references; reference channels are provisional examples for human approval. " +
+      "Every automatically designed channel resolves its content category, dedicated subcategory, relevant inputs, references, and review rules independently from its output format. " +
+      "The channel_format_identity module freezes the selected content standard alongside the channel's visual and narrator identity. " +
+      "Reference channels are broad editorial examples rather than templates to copy. " +
       "Official format and policy sources are linked in docs/youtube-channel-format-standards.md.",
     gates: [
-      "every creator-selected family has exactly one canonical standard",
-      "every automatically designed pipeline begins with channel_format_identity",
-      "quality checks use the same duration, canvas, caption-review, and safety rules",
+      "every creator-selected family resolves to a category, subcategory, and relevant-input contract",
+      "quality checks use the selected output contract and the selected subcategory standards",
       "per-video identity carries stable channel visuals, narrator, and recurring character identifiers",
       "Golden reference channels remain editable and never imply endorsement",
     ],
@@ -1610,3 +1633,4 @@ export function nichePreset(key?: string): NichePreset | undefined {
   return key ? NICHE_PRESETS[key] : undefined;
 }
 import { YOUTUBE_CHANNEL_FORMAT_STANDARDS } from "./channelFormatStandards";
+import { YOUTUBE_OUTPUT_FORMATS } from "./channelOutputFormat";

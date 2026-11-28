@@ -32,7 +32,7 @@
  * (and `music.params.durationSec`) — set them to 7200 for a 2h render.
  */
 import { COST_PATCH_KEY, type Block, type StageContext } from "@/engine/types";
-import { familyDurationContract, familyTimeScalingContract } from "@/engine/families";
+import { familyTimeScalingContract } from "@/engine/families";
 import { getVisualBrief, getMusicBrief } from "@/engine/creative/brief";
 import { PRICE, shortsSpinoffReleaseEvidenceCost } from "@/engine/pricing";
 import { novitaCostEnvelope, requireNovitaStageBudget } from "@/lib/novitaCostEnvelope";
@@ -1779,26 +1779,25 @@ export function createLoopAssemblyBlock(prepareMusic?: (ctx: StageContext, direc
   consumes: ["loopUnitKey", "musicUrl"],
   produces: ["videoKey", "videoLocalPath", "videoDurationSec", "introApplied", "loopSeamDiff"],
   run: async (ctx) => {
-    // SHORT for M1; set durationSec=7200 in the channel pipeline for a 2h render.
+    // The independent channel_output_format module supplies final duration.
+    // This block owns loop assembly only; it does not choose the video length.
     // The loop UNIT is already upscaled (Topaz) by the upscale block; assemble
     // PREPENDS the Remotion title card (music-only intro, no narration), then
     // stream_loops that 4K unit under the full music track → the cost of length
     // is just ffmpeg time, not another upscale. Lofi has no narration so the
     // music plays at full volume the whole way (composeWithIntro skips ducking).
-    const durationSec = Number(ctx.params.durationSec ?? 90);
-    const duration = familyDurationContract("music_loop");
+    const outputFormat = ctx.store["channelOutputFormat"] as {
+      formatId?: unknown;
+      targetSeconds?: unknown;
+    } | undefined;
+    const durationSec = Number(outputFormat?.targetSeconds);
     const scaling = familyTimeScalingContract("music_loop");
     if (scaling.method !== "stream_loop") {
       throw new Error("assemble: music-loop family has no stream-loop scaling contract");
     }
-    if (
-      !Number.isFinite(durationSec)
-      || durationSec < duration.minimumSeconds
-      || durationSec > duration.maximumSeconds
-      || (durationSec - duration.minimumSeconds) % duration.stepSeconds !== 0
-    ) {
+    if (!Number.isFinite(durationSec) || durationSec <= 0) {
       throw new Error(
-        `assemble: music-loop duration must be an authored 1–8 hour unit; received ${String(ctx.params.durationSec)}`,
+        `assemble: a positive duration from channel_output_format is required; received ${String(outputFormat?.targetSeconds)}`,
       );
     }
     const internalSeamDiff = Number(ctx.store["loopSourceInternalSeamDiff"]);
@@ -3550,11 +3549,11 @@ export const LOFI_PIPELINE = [
   { block: "music_program_plan" },
   { block: "scene_planner", params: { visualStyle: "lofi", clipDurationSec: 15 } },
   { block: "music", params: { provider: "suno" } },
-  { block: "keyframes", params: { aspectRatio: "16:9", visualStyle: "lofi" } },
+  { block: "keyframes", params: { visualStyle: "lofi" } },
   { block: "loop_clips", params: { segmentCount: 2, clipDurationSec: 15, visualStyle: "lofi", loopMode: "flf2v", flfCrossfadeSec: 0.4 } },
   { block: "upscale", params: { targetResolution: "4k", targetFps: 30 } },
   { block: "metadata" },
-  { block: "assemble", params: { durationSec: 7_200, deblurIntro: true } },
+  { block: "assemble", params: { deblurIntro: true } },
   { block: "thumbnail_gen" },
   { block: "qa_visual" },
   { block: "upload_draft" },

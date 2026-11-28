@@ -38,14 +38,14 @@ const LOFI: PipelineEntry[] = [
   // future open-weight audio-to-video benchmark the exact mastered source
   // without re-generating audio or creating a hidden dependency.
   { block: "music", params: { provider: "suno" } },
-  { block: "keyframes", params: { aspectRatio: "16:9", visualStyle: "lofi" } },
+  { block: "keyframes", params: { visualStyle: "lofi" } },
   // Two independently attested 15s FLF2V segments share the exact reviewed
   // start/end anchor. Their internal join and wraparound seam are measured
   // before the 30s source unit can proceed to upscale.
   { block: "loop_clips", params: { segmentCount: 2, clipDurationSec: 15, visualStyle: "lofi", loopMode: "flf2v", flfCrossfadeSec: 0.4 } },
   { block: "upscale", params: { targetResolution: "4k", targetFps: 30 } },
   { block: "metadata" },
-  { block: "assemble", params: { durationSec: 7_200, deblurIntro: true } },
+  { block: "assemble", params: { deblurIntro: true } },
   { block: "thumbnail_gen" },
   { block: "qa_visual" },
   { block: "upload_draft" },
@@ -61,7 +61,7 @@ const LOFI: PipelineEntry[] = [
 const NARRATED: PipelineEntry[] = [
   { block: "competitor_research" },
   { block: "topic_select", params: { policy: "no_repeat" } },
-  { block: "script_gen", params: { maxSeconds: 1800 } }, // ~30 min (long-form)
+  { block: "script_gen" },
   { block: "qa_script" },
   { block: "originality_gate" },
   { block: "compliance_check" },
@@ -88,7 +88,7 @@ const NARRATED: PipelineEntry[] = [
   { block: "quote_overlays", params: { maxQuotes: 3, minQuoteWords: 6 } },
   // 15s held outro card; music fades over the full 15s, video stays on the card.
   { block: "timeline_assemble", params: { tailSec: 15, fadeOutSec: 2, audioFadeOutSec: 15, burnCaptions: true } },
-  { block: "length_check", params: { minSeconds: 900, maxSeconds: 2100 } }, // 15-35 min
+  { block: "length_check" },
   { block: "captions" },
   { block: "metadata" },
   { block: "thumbnail_gen" },
@@ -106,7 +106,7 @@ const NARRATED: PipelineEntry[] = [
 const ILLUSTRATED_EXPLAINER: PipelineEntry[] = [
   { block: "competitor_research" },
   { block: "topic_select", params: { policy: "no_repeat" } },
-  { block: "script_gen", params: { style: "illustrated_explainer", maxSeconds: 300 } },
+  { block: "script_gen", params: { style: "illustrated_explainer" } },
   { block: "qa_script" },
   { block: "originality_gate" },
   { block: "compliance_check" },
@@ -120,8 +120,8 @@ const ILLUSTRATED_EXPLAINER: PipelineEntry[] = [
   { block: "narration_tts", params: { sentenceGapSec: 0.8, sentenceGapJitter: 0.15 } },
   { block: "story_spine", params: { targetShotSec: 6 } },
   { block: "episode_graph" },
-  { block: "scene_compiler", params: { aspect: "16:9" } },
-  { block: "length_check", params: { minSeconds: 60, maxSeconds: 900 } },
+  { block: "scene_compiler" },
+  { block: "length_check" },
   { block: "captions" },
   { block: "metadata" },
   { block: "thumbnail_gen" },
@@ -138,11 +138,11 @@ const ILLUSTRATED_EXPLAINER: PipelineEntry[] = [
 // release for this family.
 const CHILDREN_LEARNING: PipelineEntry[] = [
   { block: "competitor_research" },
-  { block: "topic_select", params: { policy: "no_repeat", targetSeconds: 180 } },
+  { block: "topic_select", params: { policy: "no_repeat" } },
   // A fresh, child-editor-signed intent constrains every later story/graph
   // artifact. It is an invocation seed, never a channel-level auto-create key.
   { block: "curriculum_episode_seed" },
-  { block: "script_gen", params: { style: "children_learning", maxSeconds: 180 } },
+  { block: "script_gen", params: { style: "children_learning" } },
   { block: "qa_script" },
   { block: "originality_gate" },
   { block: "compliance_check" },
@@ -164,8 +164,8 @@ const CHILDREN_LEARNING: PipelineEntry[] = [
   // constraints to the specialist renderer and thumbnail modules.
   { block: "children_video_treatment" },
   { block: "child_content_safety" },
-  { block: "scene_compiler", params: { aspect: "16:9", audience: "children" } },
-  { block: "length_check", params: { minSeconds: 60, maxSeconds: 360 } },
+  { block: "scene_compiler", params: { audience: "children" } },
+  { block: "length_check" },
   { block: "captions" },
   { block: "metadata" },
   { block: "thumbnail_gen" },
@@ -240,7 +240,7 @@ export const ARCHETYPES: Record<string, Archetype> = {
     thumbnailTemplate: "banana",
     pipeline: [
       { block: "topic_select" },
-      { block: "script_gen", params: { style: "shorts", maxSeconds: 50 } },
+      { block: "script_gen", params: { style: "shorts" } },
       { block: "hook_craft" },
       { block: "originality_gate" },
       { block: "compliance_check" },
@@ -252,11 +252,11 @@ export const ARCHETYPES: Record<string, Archetype> = {
         },
       },
       { block: "narration_tts" },
-      { block: "stock_footage", params: { aspect: "9:16" } },
-      { block: "entity_imagery", params: { aspect: "9:16" } },
-      { block: "intro_card", params: { introSec: 2, aspect: "9:16" } },
-      { block: "timeline_assemble", params: { aspect: "9:16", captions: true, tailSec: 1 } },
-      { block: "length_check", params: { maxSeconds: 60 } },
+      { block: "stock_footage" },
+      { block: "entity_imagery" },
+      { block: "intro_card", params: { introSec: 2 } },
+      { block: "timeline_assemble", params: { captions: true, tailSec: 1 } },
+      { block: "length_check" },
       { block: "captions" },
       { block: "metadata" },
       { block: "thumbnail_gen" },
@@ -277,16 +277,16 @@ export const ARCHETYPES: Record<string, Archetype> = {
     pipeline: [
       { block: "documentary_source_plan" },
       { block: "competitor_research" },
-      { block: "topic_select", params: { targetSeconds: 52 } },
-      { block: "script_gen", params: { style: "documentary_short", maxSeconds: 52, endWithSummary: true } },
+      { block: "topic_select" },
+      { block: "script_gen", params: { style: "documentary_short", endWithSummary: true } },
       { block: "hook_craft" },
       { block: "qa_script" },
       { block: "originality_gate" },
       { block: "compliance_check" },
-      { block: "short_strategy", params: { format: "direct", targetSeconds: 52 } },
-      { block: "documotion_short", params: { styleId: "archival_collage", targetSeconds: 52 } },
+      { block: "short_strategy", params: { format: "direct" } },
+      { block: "documotion_short", params: { styleId: "archival_collage" } },
       { block: "short_scene_qa" },
-      { block: "length_check", params: { minSeconds: 20, maxSeconds: 60 } },
+      { block: "length_check" },
       { block: "metadata" },
       { block: "thumbnail_gen" },
       { block: "qa_visual" },
@@ -310,11 +310,11 @@ export const ARCHETYPES: Record<string, Archetype> = {
     // originality_gate judges the narration the engine wrote, so it sits after.
     pipeline: [
       { block: "competitor_research" },
-      { block: "topic_select", params: { targetSeconds: 54 } },
+      { block: "topic_select" },
       { block: "compliance_check" },
-      { block: "lore_short", params: { subStyle: "cinematic", targetSeconds: 54 } },
+      { block: "lore_short", params: { subStyle: "cinematic" } },
       { block: "originality_gate" },
-      { block: "length_check", params: { minSeconds: 25, maxSeconds: 150 } },
+      { block: "length_check" },
       { block: "metadata" },
       { block: "thumbnail_gen" },
       { block: "qa_visual" },
@@ -344,15 +344,15 @@ export const ARCHETYPES: Record<string, Archetype> = {
     // plagiarism signal. compliance_check still gates before the engine runs.
     pipeline: [
       { block: "competitor_research" },
-      { block: "topic_select", params: { targetSeconds: 80 } },
+      { block: "topic_select" },
       { block: "compliance_check" },
       // No `categories` param → the block uses the full default mix, so a
       // channel created from this archetype gets a genuinely mixed trivia video
       // (years, capitals, currencies, symbols, general knowledge) rather than
       // eight rounds of the same question type. `topic` still steers only the
       // guess-the-year share of the mix.
-      { block: "quiz_year", params: { topic: "science_discovery", targetSeconds: 80 } },
-      { block: "length_check", params: { minSeconds: 25, maxSeconds: 400 } },
+      { block: "quiz_year", params: { topic: "science_discovery" } },
+      { block: "length_check" },
       { block: "metadata" },
       { block: "thumbnail_gen" },
       { block: "qa_visual" },

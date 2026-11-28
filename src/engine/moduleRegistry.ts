@@ -99,6 +99,8 @@ export const FIXED_EXECUTION_MODULES: readonly RegisteredModuleCard[] = [
   fixedModule("captions", "Captions", "package", "Builds delivery captions from the timed narration."),
   fixedModule("casefile_evidence_shot_map", "Casefile evidence shot map", "planning", "Maps reviewed claims to source-bound shots."),
   fixedModule("casefile_source_packet", "Casefile source packet", "research", "Seals reviewed source evidence before a factual case can proceed."),
+  fixedModule("channel_output_format", "Channel output format", "creative_direction", "Selects video duration and aspect ratio from the requested delivery format, renderer support, and successful-channel examples, independent of story category."),
+  fixedModule("channel_format_identity", "Channel identity", "creative_direction", "Supplies the content category, subcategory, channel identity, and content references without choosing video duration or aspect ratio."),
   fixedModule("chess_episode_graph", "Chess episode graph", "planning", "Locks the legal board-state sequence for a chess replay."),
   fixedModule("chess_narration_timing", "Chess narration timing", "review", "Measures chess narration against the replay timeline."),
   fixedModule("chess_replay_source", "Chess replay source", "research", "Validates the source game and its replay provenance."),

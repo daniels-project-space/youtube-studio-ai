@@ -9,7 +9,6 @@ import {
 import { validateChannelBuildRequestKey } from "@/lib/channelBuildRequestKey";
 import {
   FAMILIES,
-  familyEpisodeLengthError,
   familyProductionReadiness,
   productionReadyFamilyFallback,
 } from "@/engine/families";
@@ -39,6 +38,8 @@ import {
   suggestYoutubeHandle,
 } from "@/lib/youtubeChannelCreationClaim";
 import { formatPreflight } from "@/engine/creative/selectFormat";
+import { isYoutubeOutputFormatIntent } from "@/engine/channelOutputFormat";
+import { isYoutubeContentSubcategoryId } from "@/engine/channelFormatStandards";
 import {
   assessCreativeCapabilityAutomaticBuildAdmission,
   privateReviewCapabilityOffers,
@@ -113,6 +114,12 @@ export async function POST(request: Request) {
     const requestKey = body.requestKey?.trim();
     if (!requestKey) {
       return NextResponse.json({ error: "missing channel creation requestKey" }, { status: 400 });
+    }
+    if (design.outputFormatIntent !== undefined && !isYoutubeOutputFormatIntent(design.outputFormatIntent)) {
+      return NextResponse.json({ error: "unknown YouTube output-format intent" }, { status: 400 });
+    }
+    if (design.contentStandardId !== undefined && !isYoutubeContentSubcategoryId(design.contentStandardId)) {
+      return NextResponse.json({ error: "unknown YouTube content standard" }, { status: 400 });
     }
     let programBrief: ReturnType<typeof assertCanonicalChannelProgramBrief>;
     try {
@@ -270,10 +277,6 @@ export async function POST(request: Request) {
           }, { status: 400 });
         }
       }
-      const lengthError = familyEpisodeLengthError(family.key, design.lengthMinutes);
-      if (lengthError) {
-        return NextResponse.json({ error: lengthError }, { status: 400 });
-      }
       const nicheKey = programBrief.nicheKey;
       const concept = programBrief.concept;
       // Cinematic is the only family where a one-line label can mean either an
@@ -285,11 +288,21 @@ export async function POST(request: Request) {
           error: "cinematic channel creation requires a specific concept so factual Casefile work can be admitted safely",
         }, { status: 400 });
       }
-      const requestedLengthMinutes = Number(design.lengthMinutes);
+      const requestedTargetSeconds = Number(design.targetSeconds)
+        || (Number(design.lengthMinutes) > 0 ? Math.round(Number(design.lengthMinutes) * 60) : undefined);
       const requestedBudgetUsd = Number(design.budget);
       const creatorPreflight = formatPreflight(family.key, briefToFormatSelectionInput(programBrief, {
-        ...(Number.isFinite(requestedLengthMinutes) && requestedLengthMinutes > 0
-          ? { targetDurationSeconds: Math.round(requestedLengthMinutes * 60) }
+        ...(Number.isFinite(requestedTargetSeconds) && requestedTargetSeconds! > 0
+          ? { targetDurationSeconds: requestedTargetSeconds }
+          : {}),
+        ...(typeof design.outputFormatId === "string"
+          ? { outputFormatId: design.outputFormatId as import("@/engine/channelOutputFormat").YoutubeOutputFormatId }
+          : {}),
+        ...(typeof design.outputFormatIntent === "string"
+          ? { outputFormatIntent: design.outputFormatIntent as import("@/engine/channelOutputFormat").YoutubeOutputFormatIntent }
+          : {}),
+        ...(typeof design.contentStandardId === "string"
+          ? { contentStandardId: design.contentStandardId as import("@/engine/channelFormatStandards").YoutubeContentSubcategoryId }
           : {}),
         ...(Number.isFinite(requestedBudgetUsd) && requestedBudgetUsd > 0
           ? { maxPerVideoBudgetUsd: requestedBudgetUsd }

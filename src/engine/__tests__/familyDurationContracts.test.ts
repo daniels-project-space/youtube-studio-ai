@@ -9,6 +9,8 @@ import {
   type FamilyKey,
 } from "@/engine/families";
 import { designPipeline, enforceLengthContract } from "@/engine/designer";
+import { resolveChannelOutputFormat, YOUTUBE_OUTPUT_FORMATS } from "@/engine/channelOutputFormat";
+import { LOFI_PIPELINE } from "@/trigger/blocks/lofiBlocks";
 import type { PipelineEntry } from "@/engine/types";
 import { DEFAULT_LTX_STYLE_ID, getLtxStyle } from "@/engine/ltxStylePresets";
 
@@ -28,9 +30,8 @@ function params(pipeline: readonly PipelineEntry[], block: string): Record<strin
   return (entry.params ?? {}) as Record<string, unknown>;
 }
 
-// A format's cadence is a production capability, not merely a wizard widget.
-// Keep the client clamp, API validation, and compiler inputs anchored to one
-// contract for every channel family.
+// Retained family duration records are compatibility metadata. The selected
+// output module—not a content family—chooses the actual pipeline shape/time.
 for (const family of Object.keys(FAMILIES) as FamilyKey[]) {
   const contract = familyDurationContract(family);
   const scaling = familyTimeScalingContract(family);
@@ -71,31 +72,31 @@ for (const family of Object.keys(FAMILIES) as FamilyKey[]) {
 }
 
 assert.throws(
-  () => designPipeline({ family: "cinematic", lengthMinutes: 5.01 }),
-  /supports 1 min–5 min/,
-  "cinematic must preserve its 50-shot, $130 production envelope rather than overrun it",
+  () => resolveChannelOutputFormat({ formatId: "short_vertical", targetSeconds: 181 }),
+  /target must be 15–180 seconds/,
+  "the selected Shorts output profile rejects durations outside the platform contract",
 );
-const boundedCinematic = designPipeline({ family: "cinematic", lengthMinutes: 5 });
+const boundedCinematic = designPipeline({ family: "cinematic", outputFormatId: "long_landscape", targetSeconds: 180 });
 assert.equal(boundedCinematic.productionReady, false, "the unavailable Novita runtime must remain fail-closed");
-assert.ok(boundedCinematic.compilation, "the bounded cinematic contract must still compile for exact cost planning");
+assert.ok(boundedCinematic.compilation, "the selected output contract must compile for exact cost planning");
 assert.deepEqual(
   {
     minSeconds: params(boundedCinematic.pipeline, "length_check").minSeconds,
     maxSeconds: params(boundedCinematic.pipeline, "length_check").maxSeconds,
   },
-  { minSeconds: 180, maxSeconds: 300 },
-  "a five-minute cinematic episode must never tolerate a sixth minute through its final length gate",
+  { minSeconds: 108, maxSeconds: 324 },
+  "the selected three-minute output profile controls the cinematic final length gate",
 );
 
 {
-  const shorts = designPipeline({ family: "shorts", lengthMinutes: 50 / 60 });
+  const shorts = designPipeline({ family: "shorts", outputFormatId: "short_vertical", targetSeconds: 50 });
   assert.deepEqual(
     {
       minSeconds: params(shorts.pipeline, "length_check").minSeconds,
       maxSeconds: params(shorts.pipeline, "length_check").maxSeconds,
     },
-    { minSeconds: 30, maxSeconds: 60 },
-    "the initial Shorts design must cap its production gate at YouTube's authored 60-second contract",
+    { minSeconds: 30, maxSeconds: 90 },
+    "the independent output profile sets a bounded gate around its 50-second target",
   );
   const repaired = enforceLengthContract(
     corrupt(shorts.pipeline, ["topic_select", "script_gen", "length_check"]),
@@ -109,14 +110,15 @@ assert.deepEqual(
       minSeconds: params(repaired, "length_check").minSeconds,
       maxSeconds: params(repaired, "length_check").maxSeconds,
     },
-    { minSeconds: 30, maxSeconds: 60 },
-    "the post-architect repair pass must preserve the same 15–60 second Shorts envelope",
+    { minSeconds: 30, maxSeconds: 90 },
+    "the post-architect repair pass must preserve the selected output-profile envelope",
   );
 }
 
 const documentary = designPipeline({
   family: "documentary_collage_short",
-  lengthMinutes: 52 / 60,
+  outputFormatId: "short_vertical",
+  targetSeconds: 52,
 });
 assert.equal(documentary.episodeLengthSeconds, 52);
 for (const block of ["documentary_source_plan", "topic_select", "script_gen", "short_strategy", "documotion_short"]) {
@@ -143,8 +145,8 @@ for (const block of ["documentary_source_plan", "topic_select", "script_gen", "s
   assert.equal(params(repaired, "documotion_short").targetSeconds, 52);
   assert.deepEqual(
     { minSeconds: params(repaired, "length_check").minSeconds, maxSeconds: params(repaired, "length_check").maxSeconds },
-    { minSeconds: 20, maxSeconds: 60 },
-    "a native documentary Short keeps the renderer's proven 20–60 second QA envelope",
+    { minSeconds: 31, maxSeconds: 94 },
+    "documentary duration QA follows the independently selected Shorts output profile",
   );
 }
 
@@ -161,13 +163,13 @@ for (const block of ["documentary_source_plan", "topic_select", "script_gen", "s
 }
 
 {
-  const quiz = designPipeline({ family: "quizyear" });
+  const quiz = designPipeline({ family: "quizyear", outputFormatId: "long_landscape", targetSeconds: 180 });
   const repaired = enforceLengthContract(
     corrupt(quiz.pipeline, ["quiz_year"]),
     quiz.episodeLengthSeconds,
     "quizyear",
   ).pipeline;
-  assert.equal(quiz.episodeLengthSeconds, 80);
+  assert.equal(quiz.episodeLengthSeconds, 180);
   assert.ok(
     repaired.some((entry) => entry.block === "quiz_topic_plan"),
     "the fixed-cadence QuizYear route owns a deterministic curated planner instead of topic_select",
@@ -177,11 +179,19 @@ for (const block of ["documentary_source_plan", "topic_select", "script_gen", "s
     false,
     "the no-Gemini QuizYear route must not retain generic topic selection",
   );
-  assert.equal(params(repaired, "quiz_year").targetSeconds, 80);
+  assert.equal(params(repaired, "quiz_year").targetSeconds, 180);
 }
 
 {
   const lofi = designPipeline({ family: "music_loop", lengthMinutes: 120 });
+  const rawLofiKeyframes = LOFI_PIPELINE.find((entry) => entry.block === "keyframes") as
+    { params?: Record<string, unknown> } | undefined;
+  const rawLofiAssembly = LOFI_PIPELINE.find((entry) => entry.block === "assemble") as
+    { params?: Record<string, unknown> } | undefined;
+  assert.equal(rawLofiKeyframes?.params?.aspectRatio, undefined,
+    "the Lo-Fi content template must not choose output geometry");
+  assert.equal(rawLofiAssembly?.params?.durationSec, undefined,
+    "the Lo-Fi content template must not choose final runtime");
   const repaired = enforceLengthContract(
     corrupt(lofi.pipeline, ["topic_select", "loop_clips", "assemble", "music"]),
     lofi.episodeLengthSeconds,
@@ -189,7 +199,9 @@ for (const block of ["documentary_source_plan", "topic_select", "script_gen", "s
   ).pipeline;
   assert.equal(lofi.episodeLengthSeconds, 7_200);
   assert.equal(params(repaired, "topic_select").targetSeconds, 7_200);
-  assert.equal(params(repaired, "assemble").durationSec, 7_200);
+  assert.equal(params(repaired, "assemble").durationSec, undefined,
+    "assembly gets its final runtime only from the independent output-format module");
+  assert.equal(params(repaired, "channel_output_format").targetSeconds, 7_200);
   assert.equal(params(repaired, "music").trackCount, 8);
   assert.deepEqual(
     {
@@ -227,10 +239,10 @@ for (const block of ["documentary_source_plan", "topic_select", "script_gen", "s
   assert.equal(params(repaired, "director_brief").targetSeconds, 600);
 }
 
-assert.throws(
-  () => designPipeline({ family: "quizyear", lengthMinutes: 1 }),
-  /supports 80 sec fixed/,
-  "a fixed-cadence quiz must never silently morph into a different game length",
+assert.equal(YOUTUBE_OUTPUT_FORMATS.long_landscape.defaultSeconds, 180);
+assert.doesNotThrow(
+  () => designPipeline({ family: "quizyear", outputFormatId: "short_vertical", targetSeconds: 90 }),
+  "the quiz content family can be paired with a different independently selected output profile",
 );
 
 // --- Wave: cinematic family LTX style-id wiring ---------------------------

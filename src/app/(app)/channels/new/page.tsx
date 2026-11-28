@@ -6,17 +6,21 @@ import { useRouter } from "next/navigation";
 import { MinimumVideoFoundationCard } from "@/components/MinimumVideoFoundationCard";
 import { ChannelFormatStandardPreview } from "@/components/ChannelFormatStandardPreview";
 import { NICHES, getNiche } from "@/lib/nicheCatalog";
-import { nichePreset } from "@/engine/golden";
 import {
   FAMILIES,
   FAMILY_KEYS,
-  clampFamilyEpisodeLengthMinutes,
-  familyDurationContract,
   familyAutonomousPlanningCapability,
-  formatFamilyDurationContract,
   getFamily,
   type FamilyKey,
 } from "@/engine/families";
+import {
+  YOUTUBE_OUTPUT_FORMATS,
+  type YoutubeOutputFormatId,
+} from "@/engine/channelOutputFormat";
+import {
+  YOUTUBE_CHANNEL_FORMAT_STANDARDS,
+  type YoutubeContentSubcategoryId,
+} from "@/engine/channelFormatStandards";
 import { automaticFamilyCreatorReadiness } from "@/engine/automaticFamilyCreatorReadiness";
 import { type SyntheticScenarioProfile } from "@/engine/syntheticScenario";
 import {
@@ -354,7 +358,9 @@ export default function NewChannelWizard() {
   const [automaticFamilyRuntimeCheck, setAutomaticFamilyRuntimeCheck] = useState<"loading" | "ready" | "unavailable">("loading");
   const [name, setName] = useState("");
   const [clipUrl, setClipUrl] = useState("");
-  const [lengthMinutes, setLengthMinutes] = useState(10);
+  const [outputFormatId, setOutputFormatId] = useState<YoutubeOutputFormatId>("long_landscape");
+  const [targetSeconds, setTargetSeconds] = useState(600);
+  const [contentStandardId, setContentStandardId] = useState<YoutubeContentSubcategoryId | "">("");
   const [locale, setLocale] = useState("en");
   // Default = topic/DNA-matched footage; "nature" is an explicit opt-in (it
   // hard-locks the b-roll gate to serene nature/ruins — a stoic-channel look).
@@ -499,7 +505,13 @@ export default function NewChannelWizard() {
     });
     return receipt ? { receipt, definition: certifiedChannelCompositionDefinition(receipt) } : null;
   }, [family, automaticCapabilityKeys]);
-  const duration = family ? familyDurationContract(family) : undefined;
+  const outputFormat = YOUTUBE_OUTPUT_FORMATS[outputFormatId];
+  const outputDurationValue = outputFormat.inputUnit === "hours"
+    ? targetSeconds / 3_600
+    : outputFormat.inputUnit === "minutes" ? targetSeconds / 60 : targetSeconds;
+  const outputDurationLabel = outputFormat.inputUnit === "hours"
+    ? `${outputDurationValue} hr`
+    : outputFormat.inputUnit === "minutes" ? `${outputDurationValue} min` : `${targetSeconds} sec`;
   const requiredPlannerBlocks = useMemo(() => {
     if (!family) return new Set<string>();
     const capability = familyAutonomousPlanningCapability(family);
@@ -569,7 +581,9 @@ export default function NewChannelWizard() {
     if (!programBrief || !fam || supervisedAdmission) return null;
     return JSON.stringify({
       programBrief,
-      ...(duration?.inputUnit !== "fixed" ? { lengthMinutes } : {}),
+      outputFormatId,
+      targetSeconds,
+      ...(contentStandardId ? { contentStandardId } : {}),
       ...(family === "narrated_stock" && footageTheme ? { footageTheme } : {}),
       ...(fam.narrated && voiceFx !== "none" ? { voiceFx } : {}),
       publishMode,
@@ -580,11 +594,12 @@ export default function NewChannelWizard() {
     });
   }, [
     approvedForPublish,
-    duration?.inputUnit,
     fam,
     family,
     footageTheme,
-    lengthMinutes,
+    outputFormatId,
+    contentStandardId,
+    targetSeconds,
     moduleConfig,
     programBrief,
     publishMode,
@@ -602,7 +617,6 @@ export default function NewChannelWizard() {
 
   const selectFamily = (
     next: FamilyKey,
-    requestedSeconds?: number,
     supervised?: SupervisedCreatorSelection,
   ) => {
     const automaticReadiness = automaticFamilyCreatorReadiness(next);
@@ -648,27 +662,23 @@ export default function NewChannelWizard() {
     }
     if (next !== "illustrated_explainer") setSyntheticScenarioProfile("");
     setBudget((current) => Math.max(current, FAMILIES[next].defaultRunBudgetUsd ?? 0.5));
-    const authoredMinutes = requestedSeconds === undefined
-      ? familyDurationContract(next).defaultSeconds / 60
-      : requestedSeconds / 60;
-    setLengthMinutes(clampFamilyEpisodeLengthMinutes(next, authoredMinutes));
   };
 
-  // pick niche → default its family + subcategory + research-tuned target length
+  // Pick a content niche and its default content route. Output shape and time
+  // stay in the independent format selector below.
   const pickNiche = (k: string) => {
     setNicheKey(k);
     const n = getNiche(k);
-    const preset = nichePreset(k);
     if (n) {
       setSubcategory(n.subcategories[0]?.name ?? "");
       const supervised = supervisedCreatorSelectionForFamily(n.defaultFamily);
       if (automaticFamilyCreatorReadiness(n.defaultFamily).ready) {
-        selectFamily(n.defaultFamily, preset?.targetSeconds);
+        selectFamily(n.defaultFamily);
       } else if (supervised) {
         // A private-review family is a real creator destination. Selecting it
         // opens its $0 intake rather than pretending the normal automatic
         // pipeline is merely unavailable.
-        selectFamily(n.defaultFamily, preset?.targetSeconds, supervised);
+        selectFamily(n.defaultFamily, supervised);
       } else {
         // A blocked renderer is not permission to turn a lofi, lore, or
         // cinematic channel into an unrelated format. Leave the format
@@ -800,11 +810,6 @@ export default function NewChannelWizard() {
         const fam = FAMILIES[suggestedFamily]?.label ?? d.family;
         // A prose suggestion has no creator-authored runtime attached. Apply a
         // researched niche default only when it belongs to this exact family;
-        // a different suggested family keeps its own validated default rather
-        // than inheriting an unrelated niche length.
-        const matchedNichePreset = niche?.defaultFamily === suggestedFamily
-          ? nichePreset(nicheKey)
-          : undefined;
         const automaticAlternatives = certifiedExecutableFormatAlternatives(d.executableAlternatives);
         setExecutableFormatAlternatives(automaticAlternatives);
         const alts = Array.isArray(d.alternates) && d.alternates.length
@@ -876,11 +881,11 @@ export default function NewChannelWizard() {
             }
           : undefined;
         if (preflight?.productionReady && automaticFamilyCreatorReadiness(suggestedFamily).ready) {
-          selectFamily(suggestedFamily, matchedNichePreset?.targetSeconds);
+          selectFamily(suggestedFamily);
           setCreativeCapabilityOffers(creativeCapabilities);
           setCapabilityCatalogFingerprint(preflight?.capabilityCatalogFingerprint ?? "");
         } else if (supervised) {
-          selectFamily(suggestedFamily, undefined, supervised);
+          selectFamily(suggestedFamily, supervised);
           setCreativeCapabilityOffers(creativeCapabilities);
           setCapabilityCatalogFingerprint(preflight?.capabilityCatalogFingerprint ?? "");
         } else if (preflight?.productionReady === false) {
@@ -914,7 +919,6 @@ export default function NewChannelWizard() {
         const budgetFloor = typeof preflight?.minimumPerVideoBudgetUsd === "number"
           ? ` Baseline standard-episode envelope: $${preflight.minimumPerVideoBudgetUsd.toFixed(2)} (exact runtime reservation is compiled before spend).`
           : "";
-        const duration = preflight?.duration?.label ? ` Authored episode length: ${preflight.duration.label}.` : "";
         const runtime = preflight?.productionReady === false
           ? ` Renderer blocked: ${(preflight.runtimeBlockers ?? []).join(" ")}${preflight.fallbackFamily ? ` Operator-visible alternative: ${FAMILIES[preflight.fallbackFamily].label}.` : ""}`
           : "";
@@ -936,7 +940,7 @@ export default function NewChannelWizard() {
         const availability = supervised
           ? " (private review available; automatic renderer unavailable)"
           : d.available ? "" : " (renderer unavailable)";
-        setClipNote(`Suggested format: ${fam}${availability} · pipeline crew: ${(d.crew ?? []).join(", ")}. ${d.reasoning ?? ""}${alts}${executable}${renderer}${chain}${rendererGuards}${duration}${budgetFloor}${providers}${planningFoundation}${requirements}${quality}${runtime}${validation}${capabilityNotes}${supervisedNote}`);
+        setClipNote(`Suggested content route: ${fam}${availability} · pipeline crew: ${(d.crew ?? []).join(", ")}. ${d.reasoning ?? ""}${alts}${executable}${renderer}${chain}${rendererGuards}${budgetFloor}${providers}${planningFoundation}${requirements}${quality}${runtime}${validation}${capabilityNotes}${supervisedNote}`);
       } catch {
         setClipNote("Suggestion failed — pick a format manually below.");
       } finally {
@@ -989,9 +993,9 @@ export default function NewChannelWizard() {
           contentLane: pipelinePreview.contentLane,
         },
         name: requestedYoutubeName || undefined,
-        // Every variable-duration family receives its own authored unit. Fixed
-        // engines own their timing and never receive a misleading generic value.
-        lengthMinutes: fam && duration?.inputUnit !== "fixed" ? lengthMinutes : undefined,
+        outputFormatId,
+        targetSeconds,
+        ...(contentStandardId ? { contentStandardId } : {}),
         footageTheme: family === "narrated_stock" ? footageTheme : undefined,
         voiceFx: fam?.narrated && voiceFx !== "none" ? voiceFx : undefined,
         cadence, days, budget, publishMode, approvedForPublish, toggles, autoYoutube, runProbe,
@@ -1551,7 +1555,7 @@ export default function NewChannelWizard() {
             </div>
             <div className={styles.routeFacts}>
               <span><small>Visual engine</small><strong>{fam.visualEngine}</strong></span>
-              <span><small>Episode unit</small><strong>{formatFamilyDurationContract(fam.key)}</strong></span>
+              <span><small>Output</small><strong>{outputFormat.label} · {outputFormat.aspectRatio} · {outputDurationLabel}</strong></span>
               <span><small>Route state</small><strong>{supervisedAdmission ? "Private review" : "Automatic"}</strong></span>
               <span title={pipelinePreview.routeKey}><small>Pipeline</small><strong>{supervisedAdmission
                 ? `${activeReviewOnlyStages.length} review stages`
@@ -1563,10 +1567,13 @@ export default function NewChannelWizard() {
                       ? "Route needs attention"
                       : "Complete the brief"}</strong></span>
             </div>
-          </section> : <div className={styles.noRoute}><strong>Choose an admitted route</strong><span>The territory’s default format is currently held. Open the catalog and make an explicit compatible choice.</span></div>}
+          </section> : <div className={styles.noRoute}><strong>Choose an admitted route</strong><span>The territory’s default content route is currently held. Open the catalog and make an explicit compatible choice.</span></div>}
 
           {family && fam && <ChannelFormatStandardPreview
             family={family}
+            outputFormatId={outputFormatId}
+            targetSeconds={targetSeconds}
+            contentStandardId={contentStandardId || undefined}
             classNames={{
               formatStandard: styles.formatStandard,
               formatStandardBody: styles.formatStandardBody,
@@ -1606,7 +1613,7 @@ export default function NewChannelWizard() {
                       ? "Certified route; providers preflight at build."
                       : "Certified route; contract check pending.";
               return (
-                <button key={k} disabled={!selectable} onClick={() => selectable && selectFamily(k, undefined, supervised)} className={styles.routeCard} data-active={on ? "true" : undefined} aria-pressed={on}>
+                <button key={k} disabled={!selectable} onClick={() => selectable && selectFamily(k, supervised)} className={styles.routeCard} data-active={on ? "true" : undefined} aria-pressed={on}>
                   <header><strong>{f.label}</strong><span className={styles.routeStatus}>{supervised ? "review only" : selectable ? "ready" : "held"}</span></header>
                   <p>{f.description}</p>
                   <span className={styles.routeReason}>{routeReason}</span>
@@ -1701,49 +1708,82 @@ export default function NewChannelWizard() {
           </header>
           <div className={styles.room}>
             <header className={styles.roomHeader}><div><small>03A / channel system</small><strong>Format, voice, cadence, authority</strong></div><span>Saved with the channel</span></header>
-            {duration?.inputUnit !== "fixed" && duration && (
-              <Row label="Target length">
-                {duration.inputUnit === "hours" ? (
-                  <div className={styles.durationPicker} aria-label="Episode duration">
-                    {[1, 2, 4, 8].map((hours) => (
-                      <button
-                        key={hours}
-                        type="button"
-                        data-active={lengthMinutes === hours * 60}
-                        aria-pressed={lengthMinutes === hours * 60}
-                        onClick={() => setLengthMinutes(clampFamilyEpisodeLengthMinutes(family as FamilyKey, hours * 60))}
-                      >
-                        <strong>{hours}</strong><span>hr</span>
-                      </button>
-                    ))}
-                    <small>2 × 15 sec source · streamed</small>
-                  </div>
-                ) : (
-                  <>
-                    <input
-                      type="number"
-                      min={duration.inputUnit === "minutes" ? duration.minimumSeconds / 60 : duration.minimumSeconds}
-                      max={duration.inputUnit === "minutes" ? duration.maximumSeconds / 60 : duration.maximumSeconds}
-                      step={duration.inputUnit === "minutes" ? duration.stepSeconds / 60 : duration.stepSeconds}
-                      value={duration.inputUnit === "minutes" ? lengthMinutes : Math.round(lengthMinutes * 60)}
-                      onChange={(e) => {
-                        const raw = Number(e.target.value);
-                        if (!Number.isFinite(raw)) return;
-                        setLengthMinutes(clampFamilyEpisodeLengthMinutes(
-                          family as FamilyKey,
-                          duration.inputUnit === "minutes" ? raw : raw / 60,
-                        ));
-                      }}
-                      style={{ ...inpStyle, width: 90 }}
-                    />
-                    <span style={muted}>{duration.inputUnit === "minutes" ? "min" : "sec"} · {formatFamilyDurationContract(family as FamilyKey)} authored range</span>
-                  </>
-                )}
-              </Row>
-            )}
-            {duration?.inputUnit === "fixed" && family && (
-              <Row label="Episode cadence"><span style={muted}>{formatFamilyDurationContract(family)} · {duration.rationale}</span></Row>
-            )}
+            <Row label="Content standard">
+              <div style={{ display: "grid", gap: "0.4rem", maxWidth: 480 }}>
+                <select
+                  value={contentStandardId}
+                  onChange={(event) => setContentStandardId(event.target.value as YoutubeContentSubcategoryId | "")}
+                  style={{ ...inpStyle, minWidth: 280 }}
+                  aria-label="Content category and subcategory"
+                >
+                  <option value="">Use the selected route’s default content standard</option>
+                  {Object.values(YOUTUBE_CHANNEL_FORMAT_STANDARDS).map((standard) => (
+                    <option key={standard.taxonomy.subcategoryId} value={standard.taxonomy.subcategoryId}>
+                      {standard.taxonomy.categoryLabel} · {standard.taxonomy.subcategoryLabel}
+                    </option>
+                  ))}
+                </select>
+                <span style={muted}>This selects audience, story rules, references, and quality checks. It does not select the renderer or video shape.</span>
+              </div>
+            </Row>
+            <Row label="Output format">
+              <div style={{ display: "grid", gap: "0.45rem", maxWidth: 420 }}>
+                <select
+                  value={outputFormatId}
+                  onChange={(event) => {
+                    const nextId = event.target.value as YoutubeOutputFormatId;
+                    const next = YOUTUBE_OUTPUT_FORMATS[nextId];
+                    setOutputFormatId(nextId);
+                    setTargetSeconds((current) => current < next.lengthSeconds[0] || current > next.lengthSeconds[1]
+                      ? next.defaultSeconds
+                      : current);
+                  }}
+                  style={{ ...inpStyle, minWidth: 240 }}
+                  aria-label="Pipeline output format"
+                >
+                  {Object.values(YOUTUBE_OUTPUT_FORMATS).map((profile) => (
+                    <option key={profile.id} value={profile.id}>{profile.label} · {profile.aspectRatio}</option>
+                  ))}
+                </select>
+                <span style={muted}>{outputFormat.note}</span>
+              </div>
+            </Row>
+            <Row label="Aspect ratio"><strong>{outputFormat.aspectRatio}</strong></Row>
+            <Row label="Target length">
+              {outputFormat.inputUnit === "hours" ? (
+                <div className={styles.durationPicker} aria-label="Pipeline output duration">
+                  {[1, 2, 4, 8].map((hours) => (
+                    <button
+                      key={hours}
+                      type="button"
+                      data-active={targetSeconds === hours * 3_600}
+                      aria-pressed={targetSeconds === hours * 3_600}
+                      onClick={() => setTargetSeconds(hours * 3_600)}
+                    >
+                      <strong>{hours}</strong><span>hr</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <>
+                  <input
+                    type="number"
+                    min={outputFormat.inputUnit === "minutes" ? outputFormat.lengthSeconds[0] / 60 : outputFormat.lengthSeconds[0]}
+                    max={outputFormat.inputUnit === "minutes" ? outputFormat.lengthSeconds[1] / 60 : outputFormat.lengthSeconds[1]}
+                    step={outputFormat.inputUnit === "minutes" ? outputFormat.stepSeconds / 60 : outputFormat.stepSeconds}
+                    value={outputDurationValue}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (!Number.isFinite(value)) return;
+                      setTargetSeconds(Math.round(outputFormat.inputUnit === "minutes" ? value * 60 : value));
+                    }}
+                    style={{ ...inpStyle, width: 110 }}
+                    aria-label={`Target duration in ${outputFormat.inputUnit}`}
+                  />
+                  <span style={muted}>{outputFormat.inputUnit} · {outputFormat.lengthSeconds[0]}–{outputFormat.lengthSeconds[1]} seconds</span>
+                </>
+              )}
+            </Row>
             {selectedComposition && (
               <Row label="Certified composition">
                 <div style={{ display: "grid", gap: "0.2rem", maxWidth: 430 }}>
@@ -2045,13 +2085,7 @@ export default function NewChannelWizard() {
             <SummaryRow k="Format" v={fam.label} />
             {family === "quizyear" && <SummaryRow k="Quiz identity" v={selectedQuizProfile.label} />}
             <SummaryRow k="Visual engine" v={fam.visualEngine} />
-            {duration && <SummaryRow k="Episode unit" v={duration.inputUnit === "fixed"
-              ? formatFamilyDurationContract(family as FamilyKey)
-              : duration.inputUnit === "hours"
-                ? `${lengthMinutes / 60} hr · 2 × 15 sec sealed source`
-              : duration.inputUnit === "minutes"
-                ? `${lengthMinutes} min · ${formatFamilyDurationContract(family as FamilyKey)} contract`
-                : `${Math.round(lengthMinutes * 60)} sec · ${formatFamilyDurationContract(family as FamilyKey)} contract`} />}
+            <SummaryRow k="Pipeline output" v={`${outputFormat.label} · ${outputFormat.aspectRatio} · ${outputDurationLabel}`} />
             {fam.narrated && <SummaryRow k="Language" v={locale.toUpperCase()} />}
             {fam.narrated && voiceFx !== "none" && <SummaryRow k="Voice effect" v={voiceFx === "radio" ? "Old radio" : voiceFx} />}
             {dataStory && <SummaryRow k="Data story" v="Source-attributed charts only · 3+ named-source numeric sentences required" />}

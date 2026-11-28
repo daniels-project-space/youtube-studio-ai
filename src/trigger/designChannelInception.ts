@@ -191,6 +191,8 @@ import {
   type ChannelShowProfile,
 } from "@/engine/channelShowProfile";
 import { formatPreflight } from "@/engine/creative/selectFormat";
+import { isYoutubeOutputFormatIntent } from "@/engine/channelOutputFormat";
+import { isYoutubeContentSubcategoryId } from "@/engine/channelFormatStandards";
 import {
   assessCreativeCapabilityAutomaticBuildAdmission,
   privateReviewCapabilityOffers,
@@ -1587,13 +1589,29 @@ export async function executeDesignChannel(
   // authority is considered. Executable video blocks now admit against the
   // sealed MiniMax H3 route directly; historical video benchmarks are not a
   // dependency of a new channel.
-  const requestedLengthMinutes = Number(payload.lengthMinutes);
+  const requestedTargetSeconds = Number(payload.targetSeconds)
+    || (Number(payload.lengthMinutes) > 0 ? Math.round(Number(payload.lengthMinutes) * 60) : undefined);
   const requestedBudgetUsd = Number(payload.budget);
+  if (payload.outputFormatIntent !== undefined && !isYoutubeOutputFormatIntent(payload.outputFormatIntent)) {
+    throw new Error("unknown YouTube output-format intent");
+  }
+  if (payload.contentStandardId !== undefined && !isYoutubeContentSubcategoryId(payload.contentStandardId)) {
+    throw new Error("unknown YouTube content standard");
+  }
   const creatorPreflight = formatPreflight(
     programBrief.family,
     briefToFormatSelectionInput(programBrief, {
-      ...(Number.isFinite(requestedLengthMinutes) && requestedLengthMinutes > 0
-        ? { targetDurationSeconds: Math.round(requestedLengthMinutes * 60) }
+      ...(Number.isFinite(requestedTargetSeconds) && requestedTargetSeconds! > 0
+        ? { targetDurationSeconds: requestedTargetSeconds }
+        : {}),
+      ...(typeof payload.outputFormatId === "string"
+        ? { outputFormatId: payload.outputFormatId as import("@/engine/channelOutputFormat").YoutubeOutputFormatId }
+        : {}),
+      ...(payload.outputFormatIntent !== undefined
+        ? { outputFormatIntent: payload.outputFormatIntent }
+        : {}),
+      ...(payload.contentStandardId !== undefined
+        ? { contentStandardId: payload.contentStandardId }
         : {}),
       ...(Number.isFinite(requestedBudgetUsd) && requestedBudgetUsd > 0
         ? { maxPerVideoBudgetUsd: requestedBudgetUsd }
@@ -1810,6 +1828,10 @@ export async function executeDesignChannel(
     nicheKey: programBrief.nicheKey,
     subcategory: programBrief.subcategory,
     programBrief,
+    outputFormatId: payload.outputFormatId,
+    outputFormatIntent: payload.outputFormatIntent,
+    contentStandardId: payload.contentStandardId,
+    targetSeconds: payload.targetSeconds,
     lengthMinutes: payload.lengthMinutes,
     locale: programBrief.locale,
     footageTheme: payload.footageTheme,

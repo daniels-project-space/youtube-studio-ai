@@ -137,7 +137,12 @@ export const CATALOG_EXECUTION_BINDINGS: Readonly<Record<string, CatalogExecutio
   "youtube-channel-format-standards": {
     kind: "pipeline-module",
     executableIds: ["channel_format_identity"],
-    note: "Shared channel-format standard and per-video identity contract used by automatic family selection and quality checks.",
+    note: "Content category standard and per-video identity contract used by automatic family selection and quality checks.",
+  },
+  "youtube-output-format": {
+    kind: "pipeline-module",
+    executableIds: ["channel_output_format"],
+    note: "Independent output canvas/duration profile used by every automatic channel pipeline and its renderer/QA adapters.",
   },
   loreshort: { kind: "pipeline-module", executableIds: ["lore_short"] },
   "episode-graph": { kind: "pipeline-module", executableIds: ["episode_graph"] },

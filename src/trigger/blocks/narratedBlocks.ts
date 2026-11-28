@@ -4639,6 +4639,9 @@ export const qaVisual: Block = {
         family,
         durationSeconds: p.durationSec,
         aspectRatio,
+        outputFormat: identity["outputFormat"] && typeof identity["outputFormat"] === "object"
+          ? identity["outputFormat"] as { formatId?: unknown; aspectRatio?: unknown; minimumSeconds?: unknown; maximumSeconds?: unknown }
+          : undefined,
         // Applied captions are not proof that a reviewer checked them.
         captionReviewed: captionCueCount === 0,
         musicDescription: typeof musicBrief?.musicPrompt === "string" ? musicBrief.musicPrompt : "",

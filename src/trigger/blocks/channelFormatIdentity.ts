@@ -1,5 +1,8 @@
 import type { Block } from "@/engine/types";
-import { buildChannelVideoIdentityContract } from "@/engine/channelFormatStandards";
+import {
+  buildChannelVideoIdentityContract,
+  type YoutubeContentSubcategoryId,
+} from "@/engine/channelFormatStandards";
 import type { FamilyKey } from "@/engine/families";
 import { parseFrozenChannelProfile } from "@/engine/channelProfile";
 
@@ -11,7 +14,7 @@ const FAMILIES: readonly FamilyKey[] = [
 /** Runs at the head of every auto-designed pipeline and freezes its identity contract. */
 export const channelFormatIdentity: Block = {
   id: "channel_format_identity",
-  consumes: [],
+  consumes: ["channelOutputFormat"],
   produces: ["channelFormatIdentity"],
   run: async (ctx) => {
     const family = ctx.params.family;
@@ -45,15 +48,23 @@ export const channelFormatIdentity: Block = {
         : channelIdentity?.persona
           ? `Use the established channel persona: ${channelIdentity.persona}`
           : undefined;
+    const outputFormat = ctx.store["channelOutputFormat"];
+    if (!outputFormat || typeof outputFormat !== "object" || Array.isArray(outputFormat)) {
+      throw new Error("channel_format_identity requires the preceding independent output-format contract");
+    }
     return {
       channelFormatIdentity: buildChannelVideoIdentityContract({
         family: family as FamilyKey,
+        ...(typeof ctx.params.contentStandardId === "string"
+          ? { contentStandardId: ctx.params.contentStandardId as YoutubeContentSubcategoryId }
+          : {}),
         channelName: String(ctx.params.channelName ?? profile?.name ?? ctx.store["channelName"] ?? ctx.channelId),
         visualIdentity,
         narratorIdentity,
         recurringCharacterIds: Array.isArray(ctx.params.recurringCharacterIds)
           ? ctx.params.recurringCharacterIds.filter((id): id is string => typeof id === "string")
           : undefined,
+        outputFormat: outputFormat as Record<string, unknown>,
       }),
     };
   },

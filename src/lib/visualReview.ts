@@ -1096,7 +1096,7 @@ function reviewerPrompt(
     .filter(Boolean)
     .slice(0, 6);
   const referenceCriteriaInstructions = referenceCriteria.length
-    ? `REFERENCE AND FORMAT CRITERIA\n` +
+    ? `REFERENCE-MECHANICS CRITERIA\n` +
       `Follow the evidence boundary of each criterion. For a YouTube format criterion that names reference channels and benchmark traits, compare the supplied output frames against those written broad traits and the frozen channel standard. External reference videos are not supplied, so do not claim direct viewing or pixel-to-pixel comparison. For other criteria, assess only the described source-bound mechanic. ` +
       `For every criterion ID below, return exactly one receipt. Mark pass only when the supplied frames support it, fail when the supplied frames visibly contradict it, and not_observable when this batch cannot decide. ` +
       `A [global] criterion must return pass from every sampled broad-review batch before it clears this sampled-evidence gate; this never claims continuous or master-wide coverage. A [frame] criterion may be attested by matching evidence from one or more batches. ` +

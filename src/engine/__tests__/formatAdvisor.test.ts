@@ -390,12 +390,19 @@ const constrainedQuiz = formatPreflight("quizyear", {
 });
 assert.equal(constrainedQuiz.planning.ready, true, "the registered QuizYear planner should remain visible as a real no-Gemini capability");
 assert.equal(constrainedQuiz.runtime.ready, true, "QuizYear has no unattested video-provider block in its family runtime contract");
-assert.equal(constrainedQuiz.duration.withinFamilyContract, false, "creator duration constraints must be evaluated before the designer starts");
+assert.equal(constrainedQuiz.duration.withinOutputFormat, true, "format validity is checked against the separate selected output profile, not the content family");
 assert.equal(constrainedQuiz.budget.withinRequestedBudget, false, "creator budget caps must be evaluated against the family reservation floor");
 assert.equal(constrainedQuiz.productionReady, false, "a runnable family cannot be advertised as ready when the requested constraints are impossible");
-assert.match(constrainedQuiz.runtimeBlockers.join(" "), /requested 600s/);
+assert.doesNotMatch(constrainedQuiz.runtimeBlockers.join(" "), /requested 600s/);
 assert.match(constrainedQuiz.runtimeBlockers.join(" "), /budget cap \$1\.00/);
 assert.doesNotMatch(constrainedQuiz.runtimeBlockers.join(" "), /no-Gemini channel inception is not registered/);
+const invalidShortOutput = formatPreflight("quizyear", {
+  concept: "Interactive multiple-choice trivia challenge",
+  outputFormatId: "short_vertical",
+  targetDurationSeconds: 600,
+});
+assert.equal(invalidShortOutput.duration.withinOutputFormat, false, "the selected output profile enforces its own duration range");
+assert.match(invalidShortOutput.runtimeBlockers.join(" "), /Short: short_vertical target must be 15–180 seconds/);
 
 // The creator UI receives an evidence-bearing planning contract, not merely a
 // green availability bit. Every admitted reusable foundation must identify the

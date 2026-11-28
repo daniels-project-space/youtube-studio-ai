@@ -16,10 +16,26 @@ import {
   autonomousPlanningBlocker,
   familyAutonomousPlanningCapability,
   familyProductionReadiness,
-  formatFamilyDurationContract,
   type FamilyKey,
 } from "@/engine/families";
+import {
+  recommendChannelOutputFormat,
+  YOUTUBE_OUTPUT_FORMATS,
+  type YoutubeOutputFormatDecisionBasis,
+  type YoutubeOutputFormatId,
+  type YoutubeOutputFormatIntent,
+} from "@/engine/channelOutputFormat";
+import {
+  channelOutputFormatAdmissionFindings,
+  channelOutputFormatCapabilitiesForFamily,
+  channelOutputFormatDurationRangeForFamily,
+} from "@/engine/channelOutputFormatAdmission";
 import { resolveChannelFamilyManifest } from "@/engine/channelFamilyManifest";
+import {
+  resolveChannelFormatStandard,
+  type YoutubeContentSubcategoryId,
+} from "@/engine/channelFormatStandards";
+import { youtubeBenchmarkIdsFromReferences } from "@/engine/youtubeChannelBenchmarks";
 import {
   certifiedFamilyAdmission,
   type CertifiedFamilyAdmission,
@@ -56,6 +72,12 @@ export interface FormatSelectionInput {
   sampleTopics?: string[];
   /** Optional desired final runtime. The authoritative compiler checks it again before spend. */
   targetDurationSeconds?: number;
+  /** Separate delivery profile; it is not inferred from the content family. */
+  outputFormatId?: YoutubeOutputFormatId;
+  /** User intent for delivery shape, resolved by the independent output module. */
+  outputFormatIntent?: YoutubeOutputFormatIntent;
+  /** Editorial category references are carried separately from output-shape references. */
+  contentStandardId?: YoutubeContentSubcategoryId;
   /** Optional hard creator budget cap. Omit it to receive the family floor only. */
   maxPerVideoBudgetUsd?: number;
 }
@@ -218,7 +240,15 @@ export interface FormatPreflight {
     label: string;
     rationale: string;
     targetSeconds?: number;
-    withinFamilyContract: boolean;
+    outputFormatId: YoutubeOutputFormatId;
+    decisionBasis: YoutubeOutputFormatDecisionBasis;
+    decisionRationale: string;
+    selectionEvidenceChannelIds: string[];
+    selectionEvidenceChannelNames: string[];
+    outputReferenceChannels: string[];
+    contentReferenceChannels: string[];
+    withinOutputFormat: boolean;
+    outputFormatError?: string;
   };
   /** Required end-to-end visual chain, not a synthetic full runtime pipeline. */
   requiredPipelineModules: string[];
@@ -597,6 +627,7 @@ export function formatPreflight(
   const spec = manifest.family;
   const lane = manifest.contentLane;
   const laneDefinition = manifest.contentLanePolicy;
+  const contentStandard = resolveChannelFormatStandard(family, input.contentStandardId);
   const planning = planningPreflight(family);
   const creativeCapabilities = resolveCreativeCapabilities(input, family);
   const creatorAdmission = creatorAdmissionPreflight(family, creativeCapabilities);
@@ -623,10 +654,45 @@ export function formatPreflight(
   const templateAvailable = spec.available;
   const readiness = familyProductionReadiness(family, options.runtimeTarget);
   const certifiedAdmission = certifiedFamilyAdmission(family, options.runtimeTarget);
-  const duration = manifest.duration;
   const targetSeconds = positiveFiniteNumber(input.targetDurationSeconds);
-  const durationWithinFamilyContract = targetSeconds === undefined
-    || (targetSeconds >= duration.minimumSeconds && targetSeconds <= duration.maximumSeconds);
+  const successfulChannelIds = youtubeBenchmarkIdsFromReferences(contentStandard.goldenReferences);
+  const outputDecisionInput = {
+    ...(input.outputFormatId ? { formatId: input.outputFormatId } : {}),
+    ...(targetSeconds !== undefined ? { targetSeconds } : {}),
+    ...(input.outputFormatIntent ? { intent: input.outputFormatIntent } : {}),
+    successfulChannelIds,
+    contentBenchmarkReferences: contentStandard.goldenReferences,
+    supportedFormatIds: channelOutputFormatCapabilitiesForFamily(family),
+    supportedDurationRange: channelOutputFormatDurationRangeForFamily(family),
+  };
+  let outputDecision: ReturnType<typeof recommendChannelOutputFormat>;
+  let outputFormatError: string | undefined;
+  try {
+    outputDecision = recommendChannelOutputFormat(outputDecisionInput);
+  } catch (error) {
+    outputFormatError = error instanceof Error ? error.message : "selected output format is invalid";
+    // Keep the invalid user choice visible in the error while returning a
+    // bounded profile shape for the rest of the admission response.
+    outputDecision = recommendChannelOutputFormat({
+      ...(input.outputFormatId ? { formatId: input.outputFormatId } : {}),
+      ...(input.outputFormatIntent ? { intent: input.outputFormatIntent } : {}),
+      successfulChannelIds,
+      contentBenchmarkReferences: contentStandard.goldenReferences,
+      supportedFormatIds: channelOutputFormatCapabilitiesForFamily(family),
+      supportedDurationRange: channelOutputFormatDurationRangeForFamily(family),
+    });
+  }
+  const outputFormatId = outputDecision.formatId;
+  const outputProfile = YOUTUBE_OUTPUT_FORMATS[outputFormatId];
+  const rendererFormatFindings = channelOutputFormatAdmissionFindings({
+    family,
+    outputFormat: outputDecision,
+    pipeline: recommendedModules.map(({ block }) => ({ block, params: {} })) as Parameters<typeof channelOutputFormatAdmissionFindings>[0]["pipeline"],
+  });
+  if (rendererFormatFindings.length) {
+    outputFormatError = [outputFormatError, ...rendererFormatFindings].filter(Boolean).join("; ");
+  }
+  const durationWithinOutputFormat = !outputFormatError;
   const requestedMaxUsd = positiveFiniteNumber(input.maxPerVideoBudgetUsd);
   const minimumPerVideoBudgetUsd = spec.defaultRunBudgetUsd ?? 0.5;
   const budgetWithinRequestedCap = requestedMaxUsd === undefined || requestedMaxUsd >= minimumPerVideoBudgetUsd;
@@ -634,8 +700,8 @@ export function formatPreflight(
     .filter((module) => module.requiredForConcept && !module.autonomous)
     .flatMap((module) => module.blockers);
   const constraintBlockers = [
-    ...(!durationWithinFamilyContract && targetSeconds !== undefined
-      ? [`${spec.label}: requested ${targetSeconds}s is outside its ${formatFamilyDurationContract(family)} contract.`]
+    ...(!durationWithinOutputFormat
+      ? [`${outputProfile.label}: ${outputFormatError}`]
       : []),
     ...(!budgetWithinRequestedCap && requestedMaxUsd !== undefined
       ? [`${spec.label}: requested budget cap $${requestedMaxUsd.toFixed(2)} is below the $${minimumPerVideoBudgetUsd.toFixed(2)} standard-episode floor.`]
@@ -662,7 +728,7 @@ export function formatPreflight(
     && runtime.ready
     && sourceRequirementsReady
     && admittedModules.every((module) => !module.requiredForConcept || module.autonomous)
-    && durationWithinFamilyContract
+    && durationWithinOutputFormat
     && budgetWithinRequestedCap;
   return {
     templateAvailable,
@@ -692,14 +758,22 @@ export function formatPreflight(
         : {}),
     },
     duration: {
-      minimumSeconds: duration.minimumSeconds,
-      maximumSeconds: duration.maximumSeconds,
-      defaultSeconds: duration.defaultSeconds,
-      inputUnit: duration.inputUnit,
-      label: formatFamilyDurationContract(family),
-      rationale: duration.rationale,
-      ...(targetSeconds !== undefined ? { targetSeconds } : {}),
-      withinFamilyContract: durationWithinFamilyContract,
+      minimumSeconds: outputDecision.minimumSeconds,
+      maximumSeconds: outputDecision.maximumSeconds,
+      defaultSeconds: outputProfile.defaultSeconds,
+      inputUnit: outputProfile.inputUnit,
+      label: outputProfile.label,
+      rationale: outputProfile.note,
+      outputFormatId,
+      targetSeconds: outputDecision.targetSeconds,
+      decisionBasis: outputDecision.decision.basis,
+      decisionRationale: outputDecision.decision.rationale,
+      selectionEvidenceChannelIds: [...outputDecision.decision.selectionEvidenceChannelIds],
+      selectionEvidenceChannelNames: [...outputDecision.decision.selectionEvidenceChannelNames],
+      outputReferenceChannels: [...outputDecision.decision.outputReferenceChannels],
+      contentReferenceChannels: [...outputDecision.decision.contentReferenceChannels],
+      withinOutputFormat: durationWithinOutputFormat,
+      ...(outputFormatError ? { outputFormatError } : {}),
     },
     requiredPipelineModules: laneDefinition ? [...laneDefinition.requiredBlocks] : [],
     requiredRendererChains: laneDefinition

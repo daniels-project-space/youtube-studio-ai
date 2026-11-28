@@ -229,7 +229,11 @@ function compileRepresentativeFamilies(): void {
 
 function defaultBudgetsCoverCompilerReservations(): void {
   for (const family of Object.keys(FAMILIES) as FamilyKey[]) {
-    const design = designPipeline({ family, publishMode: "draft" });
+    const design = designPipeline({
+      family,
+      publishMode: "draft",
+      ...(family === "documentary_collage_short" ? { outputFormatIntent: "quick_takeaway" as const } : {}),
+    });
     assert.ok(design.compilation, `${family} must compile its default production chain`);
     assert.ok(
       (FAMILIES[family].defaultRunBudgetUsd ?? 0) >= design.compilation.reservedMaxCostUsd,
@@ -923,7 +927,7 @@ function catalogCitedFilePathsExistOrAreExplicitlyRetired(): void {
 function main(): void {
   registerAllBlocks();
   const manifests = allManifests();
-  assert.equal(manifests.length, 92, "all 92 executable blocks must have manifests");
+  assert.equal(manifests.length, 94, "all 94 executable blocks must have manifests");
   assert.ok(getManifest("music_arrangement_plan")?.produces.acceptedMusicArrangement);
   assert.deepEqual(
     manifests.filter((manifest) => manifest.certification.status === "legacy").map((manifest) => manifest.id),

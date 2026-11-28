@@ -56,7 +56,12 @@ assert.throws(
   "guided ambient cannot be relabelled from a generic narrated essay",
 );
 
-const shorts = designPipeline({ family: "shorts", nicheKey: "general" }).pipeline;
+const shorts = designPipeline({
+  family: "shorts",
+  nicheKey: "general",
+  outputFormatId: "short_vertical",
+  targetSeconds: 50,
+}).pipeline;
 assert.throws(
   () => assertFamilyAutonomousPlanningPipeline(
     "shorts",
@@ -64,18 +69,31 @@ assert.throws(
       ? { ...entry, params: { ...(entry.params ?? {}), aspect: "16:9" } }
       : entry),
   ),
-  /requires timeline_assemble\.aspect="9:16"/,
-  "a vertical Short cannot silently become a landscape narrated essay",
+  /timeline_assemble\.aspect must follow channel_output_format/,
+  "renderer geometry follows the separate output-format module, not a family default",
 );
 assert.throws(
   () => assertFamilyAutonomousPlanningPipeline(
     "shorts",
     shorts.map((entry) => entry.block === "length_check"
-      ? { ...entry, params: { ...(entry.params ?? {}), maxSeconds: 61 } }
+      ? { ...entry, params: { ...(entry.params ?? {}), maxSeconds: 49 } }
       : entry),
   ),
-  /15–60 second length_check envelope/,
-  "the admitted Shorts foundation must not tolerate a render beyond the platform-length contract",
+  /length_check envelope must stay inside channel_output_format and include its target/,
+  "a duration envelope cannot exclude the selected output target",
+);
+
+assert.doesNotThrow(
+  () => assertFamilyAutonomousPlanningPipeline(
+    "shorts",
+    designPipeline({
+      family: "shorts",
+      nicheKey: "general",
+      outputFormatId: "long_landscape",
+      targetSeconds: 180,
+    }).pipeline,
+  ),
+  "the same content family can use a separately selected long-form output profile",
 );
 
 const children = familyProductionReadiness("children_learning");

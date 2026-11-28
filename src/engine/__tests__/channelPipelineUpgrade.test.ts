@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { registerAllBlocks } from "@/engine/blocks";
 import { planChannelPipelineUpgrade } from "@/engine/channelPipelineUpgrade";
+import { YOUTUBE_OUTPUT_FORMATS } from "@/engine/channelOutputFormat";
+import { youtubeContentBenchmark, youtubePrimaryOutputBenchmarkIds } from "@/engine/youtubeChannelBenchmarks";
 import type { PipelineEntry } from "@/engine/types";
 
 registerAllBlocks();
@@ -37,6 +39,11 @@ const liveWhiteboard: PipelineEntry[] = [
 const whiteboardPlan = planChannelPipelineUpgrade(liveWhiteboard);
 assert(whiteboardPlan.entries.some((entry) => entry.block === "whiteboard_scribe"));
 assert(whiteboardPlan.entries.some((entry) => entry.block === "dp_brief"));
+assert.equal(
+  whiteboardPlan.entries.find((entry) => entry.block === "channel_output_format")?.params?.targetSeconds,
+  YOUTUBE_OUTPUT_FORMATS.long_landscape.defaultSeconds,
+  "legacy pipelines take their missing default runtime from the independent output-format module",
+);
 for (const unrelated of ["script_gen", "narration_tts", "stock_footage", "timeline_assemble"]) {
   assert(
     !whiteboardPlan.entries.some((entry) => entry.block === unrelated),
@@ -101,9 +108,14 @@ assert.deepEqual(
   "existing music-loop channels must migrate from the old single 10s clip to the sealed 2×15s source",
 );
 assert.equal(
+  lofiPlan.entries.find((entry) => entry.block === "channel_output_format")?.params?.targetSeconds,
+  YOUTUBE_OUTPUT_FORMATS.music_loop_landscape.defaultSeconds,
+  "legacy three-minute LoFi probes must migrate into the separate two-hour output-format profile",
+);
+assert.equal(
   lofiPlan.entries.find((entry) => entry.block === "assemble")?.params?.durationSec,
-  7_200,
-  "legacy three-minute LoFi probes must migrate to the two-hour authored default",
+  undefined,
+  "music assembly must read duration from channel_output_format rather than own it",
 );
 assert.equal(lofiPlan.compilation.videoRenderBinding.required, true);
 assert.equal(lofiPlan.compilation.videoRenderBinding.compliant, true);
@@ -115,5 +127,37 @@ assert.deepEqual(
 const secondPass = planChannelPipelineUpgrade(lofiPlan.entries);
 assert.equal(secondPass.changed, false, "the persisted upgrade must be idempotent");
 assert.deepEqual(secondPass.entries, lofiPlan.entries);
+
+// Old saved pipelines may have category references but no independent output
+// module. Upgrade must keep those references separate and let the output
+// module use cross-category successful-channel evidence when the category
+// reference has no primary delivery pattern of its own.
+const crimeReferences = [youtubeContentBenchmark("fern")];
+const legacyCrimeWithDuration: PipelineEntry[] = [
+  ...liveWhiteboard,
+  { block: "channel_format_identity", params: { standard: { goldenReferences: crimeReferences } } },
+  { block: "length_check", params: { minSeconds: 300, maxSeconds: 300 } },
+];
+const legacyCrimePlan = planChannelPipelineUpgrade(legacyCrimeWithDuration);
+const migratedOutputParams = legacyCrimePlan.entries.find((entry) => entry.block === "channel_output_format")?.params;
+assert.equal(migratedOutputParams?.formatId, "long_landscape");
+assert.deepEqual(
+  migratedOutputParams?.successfulChannelIds,
+  youtubePrimaryOutputBenchmarkIds(),
+  "when the crime reference does not define delivery shape, the independent module receives the successful cross-category channel cohort",
+);
+assert(
+  Array.isArray(migratedOutputParams?.selectionEvidenceChannelIds)
+    && migratedOutputParams.selectionEvidenceChannelIds.length > 1,
+  "the migrated decision records the successful-channel patterns that selected the output shape",
+);
+assert.deepEqual(
+  migratedOutputParams?.contentBenchmarkReferences,
+  crimeReferences,
+  "cross-category delivery evidence must not replace the category-specific crime reference",
+);
+const migratedAgain = planChannelPipelineUpgrade(legacyCrimePlan.entries);
+assert.equal(migratedAgain.changed, false, "benchmark-aware format metadata survives repeat upgrades");
+assert.deepEqual(migratedAgain.entries, legacyCrimePlan.entries);
 
 console.log("CHANNEL PIPELINE UPGRADE TESTS PASS");

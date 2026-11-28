@@ -268,7 +268,7 @@ const CREW_GROUNDING_CONSUMES = [
   // Read when resolving the channel's crew and role profiles.
   "channelProgramRoute",
   // Stable per-video standard produced first by the format identity stage.
-  "channelFormatIdentity",
+  "channelOutputFormat", "channelFormatIdentity",
 ] as const;
 
 /**
@@ -277,7 +277,14 @@ const CREW_GROUNDING_CONSUMES = [
  * denies every store read outside `consumes` + this exact list.
  */
 export const MODULE_CONTRACTS: Readonly<Record<string, ModuleContractOverride>> = {
+  channel_output_format: contract(["channelOutputFormat"], {
+    providerProfiles: [local],
+    maxCostUsd: 0,
+    qualityRequired: true,
+  }),
   channel_format_identity: contract(["channelFormatIdentity"], {
+    requiredConsumes: ["channelOutputFormat"],
+    optionalConsumes: ["channelProfile", "channelName"],
     providerProfiles: [local],
     maxCostUsd: 0,
     qualityRequired: true,
@@ -449,7 +456,7 @@ export const MODULE_CONTRACTS: Readonly<Record<string, ModuleContractOverride>> 
   }),
   assemble: contract(["master.assembled"], {
     optionalConsumes: [
-      "loopUnitUrl", "musicKey", "title", "channelName", "introCardPath", "introSec", "loopUnitResolution",
+      "channelOutputFormat", "loopUnitUrl", "musicKey", "title", "channelName", "introCardPath", "introSec", "loopUnitResolution",
       "loopSourceDurationSec", "loopSourceSegmentCount", "loopSourceInternalSeamDiff", "loopSourceWrapSeamDiff",
     ],
     providerProfiles: [local],
@@ -744,7 +751,7 @@ export const MODULE_CONTRACTS: Readonly<Record<string, ModuleContractOverride>> 
       // No overlaysDropped: qa_visual never reads it. The counter is surfaced in
       // timeline_assemble's own log and mined as a trend by pipelineDoctor; QA
       // judges the frames, not the drop count.
-      "qualityBar", "description", "musicKey", "channelName", "niche", "persona", "styleGrammar", "topic", "family",
+      "qualityBar", "description", "musicKey", "musicBrief", "channelName", "niche", "persona", "styleGrammar", "topic", "family",
       // Grounds the mandatory holistic visual gate in this channel's doctrine.
       "criticDoctrine", "contentLane",
       // Optional plan-only inputs for the non-gating Viewer Promise Progression

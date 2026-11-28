@@ -573,7 +573,7 @@ export function channelProgramBriefPositioningText(value: unknown): string {
 /** Adapter only: keeps the format advisor's existing input contract intact. */
 export function briefToFormatSelectionInput(
   value: unknown,
-  options: Pick<FormatSelectionInput, "targetDurationSeconds" | "maxPerVideoBudgetUsd"> = {},
+  options: Pick<FormatSelectionInput, "targetDurationSeconds" | "outputFormatId" | "outputFormatIntent" | "contentStandardId" | "maxPerVideoBudgetUsd"> = {},
 ): FormatSelectionInput {
   const brief = assertCanonicalChannelProgramBrief(value);
   return {
@@ -585,6 +585,9 @@ export function briefToFormatSelectionInput(
     ...(options.targetDurationSeconds !== undefined
       ? { targetDurationSeconds: options.targetDurationSeconds }
       : {}),
+    ...(options.outputFormatId !== undefined ? { outputFormatId: options.outputFormatId } : {}),
+    ...(options.outputFormatIntent !== undefined ? { outputFormatIntent: options.outputFormatIntent } : {}),
+    ...(options.contentStandardId !== undefined ? { contentStandardId: options.contentStandardId } : {}),
     ...(options.maxPerVideoBudgetUsd !== undefined
       ? { maxPerVideoBudgetUsd: options.maxPerVideoBudgetUsd }
       : {}),

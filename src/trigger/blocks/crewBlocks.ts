@@ -23,6 +23,7 @@ import {
   type ChannelProfile,
 } from "@/engine/channelProfile";
 import { channelFormatPromptGuidance } from "@/engine/channelFormatStandards";
+import { channelOutputFormatPromptGuidance } from "@/engine/channelOutputFormat";
 import { resolveCrew, type ResolvedCrew } from "@/lib/crew/crewProfile";
 import type { CrewRoleId } from "@/lib/crew/roles";
 import { resolveDirectorConfig } from "@/lib/crew/director";
@@ -365,7 +366,10 @@ function crewCtx(
 ): CrewContext {
   const serializedEpisodeContext = serializedProgramEpisodeContextForStage(ctx, "crew");
   const formatIdentity = ctx.store["channelFormatIdentity"];
-  const formatGuidance = channelFormatPromptGuidance(formatIdentity);
+  const formatGuidance = [
+    channelFormatPromptGuidance(formatIdentity),
+    channelOutputFormatPromptGuidance(ctx.store["channelOutputFormat"]),
+  ].filter((guidance): guidance is string => Boolean(guidance)).join("\n").slice(0, 3600);
   if (formatIdentity && typeof formatIdentity === "object") {
     const frozenFamily = (formatIdentity as Record<string, unknown>).family;
     const activeFamily = (ctx.params["family"] ?? ctx.store["family"]) as string | undefined;

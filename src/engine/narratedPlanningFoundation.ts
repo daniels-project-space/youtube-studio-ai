@@ -5,6 +5,11 @@
  * Gemini 3.7 Flash route.  This layer makes the common route and each format's non-negotiable
  * editorial shape inspectable before a family is admitted.
  */
+import {
+  resolveChannelOutputFormat,
+  YOUTUBE_OUTPUT_FORMATS,
+  type YoutubeOutputFormatId,
+} from "./channelOutputFormat";
 
 export const NON_GEMINI_NARRATED_FOUNDATION_VERSION = "non-gemini-narrated-foundation/v1" as const;
 
@@ -154,10 +159,10 @@ export const NON_GEMINI_NARRATED_FOUNDATIONS: Readonly<
       { block: "script_gen", params: { style: "shorts" } },
       { block: "hook_craft" },
       { block: "story_spine", params: { targetShotSec: 4 } },
-      { block: "stock_footage", params: { aspect: "9:16" } },
-      { block: "entity_imagery", params: { aspect: "9:16" } },
-      { block: "intro_card", params: { aspect: "9:16" } },
-      { block: "timeline_assemble", params: { aspect: "9:16", captions: true } },
+      { block: "stock_footage" },
+      { block: "entity_imagery" },
+      { block: "intro_card" },
+      { block: "timeline_assemble", params: { captions: true } },
     ],
     forbiddenGeminiBlocks: COMMON_FORBIDDEN_GEMINI_BLOCKS,
     inception: {
@@ -191,35 +196,63 @@ function finiteParam(
 }
 
 /**
- * Format checks whose values intentionally vary by requested episode length.
- * Static requiredEntries above protect the identity of the route; these checks
- * protect its bounded editorial envelope.
+ * Format checks consume the independent output contract. Content families may
+ * require a renderer chain, but cannot pin duration or geometry themselves.
  */
 export function assertNarratedFoundationFormatContract(
   family: string,
   pipeline: readonly NarratedFoundationPipelineEntry[],
 ): void {
-  if (family !== "shorts") return;
-
+  const outputEntry = findEntry(pipeline, "channel_output_format");
+  if (!outputEntry) return; // Legacy pipelines are normalized by channelPipelineUpgrade.
+  const rawFormatId = outputEntry.params?.["formatId"];
+  const rawTargetSeconds = finiteParam(outputEntry, "targetSeconds");
+  if (typeof rawFormatId !== "string" || rawTargetSeconds === undefined) {
+    throw new Error(`${family}: channel_output_format must pin a format id and target duration`);
+  }
+  let outputContract: ReturnType<typeof resolveChannelOutputFormat>;
+  try {
+    outputContract = resolveChannelOutputFormat({
+      formatId: rawFormatId as YoutubeOutputFormatId,
+      targetSeconds: rawTargetSeconds,
+    });
+  } catch (error) {
+    throw new Error(`${family}: invalid independent output format: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const profile = YOUTUBE_OUTPUT_FORMATS[outputContract.formatId];
   const scriptSeconds = finiteParam(findEntry(pipeline, "script_gen"), "maxSeconds");
   const topicSeconds = finiteParam(findEntry(pipeline, "topic_select"), "targetSeconds");
   const lengthCheck = findEntry(pipeline, "length_check");
   const minimumSeconds = finiteParam(lengthCheck, "minSeconds");
   const maximumSeconds = finiteParam(lengthCheck, "maxSeconds");
 
-  if (scriptSeconds === undefined || scriptSeconds < 15 || scriptSeconds > 60) {
-    throw new Error("Shorts: non-Gemini narrated foundation requires script_gen.maxSeconds inside 15–60 seconds");
+  if (scriptSeconds !== undefined && scriptSeconds !== outputContract.targetSeconds) {
+    throw new Error(`${family}: script_gen duration must follow channel_output_format`);
   }
-  if (topicSeconds === undefined || topicSeconds < 15 || topicSeconds > 60) {
-    throw new Error("Shorts: non-Gemini narrated foundation requires topic_select.targetSeconds inside 15–60 seconds");
+  if (topicSeconds !== undefined && topicSeconds !== outputContract.targetSeconds) {
+    throw new Error(`${family}: topic_select duration must follow channel_output_format`);
   }
-  if (
+  // Narrated renderers may use length_check; specialist pipelines can enforce
+  // duration in their own assembler. When present, it follows this contract.
+  if (lengthCheck && (
     minimumSeconds === undefined ||
     maximumSeconds === undefined ||
-    minimumSeconds < 15 ||
-    minimumSeconds > maximumSeconds ||
-    maximumSeconds > 60
-  ) {
-    throw new Error("Shorts: non-Gemini narrated foundation requires a 15–60 second length_check envelope");
+    minimumSeconds < profile.lengthSeconds[0] ||
+    minimumSeconds > outputContract.targetSeconds ||
+    maximumSeconds > profile.lengthSeconds[1] ||
+    maximumSeconds < outputContract.targetSeconds
+  )) {
+    throw new Error(`${family}: length_check envelope must stay inside channel_output_format and include its target`);
+  }
+  const geometryBlocks = ["stock_footage", "entity_imagery", "intro_card", "quote_overlays", "timeline_assemble", "scene_compiler"];
+  for (const block of geometryBlocks) {
+    const entry = findEntry(pipeline, block);
+    if (entry && entry.params?.["aspect"] !== outputContract.aspectRatio) {
+      throw new Error(`${family}: ${block}.aspect must follow channel_output_format`);
+    }
+  }
+  const keyframes = findEntry(pipeline, "keyframes");
+  if (keyframes && keyframes.params?.["aspectRatio"] !== outputContract.aspectRatio) {
+    throw new Error(`${family}: keyframes.aspectRatio must follow channel_output_format`);
   }
 }

@@ -24,6 +24,8 @@ import { sha256Hex } from "@/lib/sha256";
 import { resolvePipelineModuleConfig } from "@/engine/runtimeModuleConfig";
 import type { ModuleConfigurationScope } from "@/engine/moduleRegistry";
 import { YuE2PipelineSelectionSchema } from "@/engine/yue2PipelineSelection";
+import { YOUTUBE_CONTENT_SUBCATEGORY_IDS } from "@/engine/channelFormatStandards";
+import { YOUTUBE_OUTPUT_FORMAT_INTENTS } from "@/engine/channelOutputFormat";
 
 export const CHANNEL_PIPELINE_PREVIEW_VERSION = "channel-pipeline-preview/v1" as const;
 
@@ -49,6 +51,11 @@ const PreviewTogglesSchema = z.object({
  */
 const ChannelPipelinePreviewInputSchema = z.object({
   programBrief: z.unknown(),
+  outputFormatId: z.enum(["short_vertical", "long_landscape", "landscape_3_7_min", "music_loop_landscape"]).optional(),
+  outputFormatIntent: z.enum(YOUTUBE_OUTPUT_FORMAT_INTENTS).optional(),
+  contentStandardId: z.enum(YOUTUBE_CONTENT_SUBCATEGORY_IDS).optional(),
+  targetSeconds: z.number().finite().positive().max(28_800).optional(),
+  /** Legacy request alias. New creators send the independent output module inputs above. */
   lengthMinutes: z.number().finite().positive().max(480).optional(),
   footageTheme: z.string().max(160).optional(),
   voiceFx: z.string().max(80).optional(),
@@ -89,6 +96,10 @@ export type ChannelPipelinePreviewSnapshot = ChannelPipelinePreview;
 
 const PREVIEW_INPUT_FIELDS = [
   "programBrief",
+  "outputFormatId",
+  "outputFormatIntent",
+  "contentStandardId",
+  "targetSeconds",
   "lengthMinutes",
   "footageTheme",
   "voiceFx",
@@ -201,6 +212,10 @@ export function compileChannelPipelinePreview(value: unknown): ChannelPipelinePr
     programBrief,
     programRoute,
     creatorIntentDiagnosis,
+    outputFormatId: input.outputFormatId,
+    outputFormatIntent: input.outputFormatIntent,
+    contentStandardId: input.contentStandardId,
+    targetSeconds: input.targetSeconds,
     lengthMinutes: input.lengthMinutes,
     locale: programBrief.locale,
     footageTheme: input.footageTheme,

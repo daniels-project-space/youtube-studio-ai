@@ -11,9 +11,7 @@ import {
   CREW_ROLE_BLOCK,
   assertFamilyAutonomousPlanningPipeline,
   familyAutonomousPlanningCapability,
-  familyDurationContract,
   familyTimeScalingContract,
-  resolveFamilyEpisodeLengthSeconds,
   familyProductionReadiness,
   type FamilyKey,
 } from "./families";
@@ -89,7 +87,22 @@ import {
 } from "./pipelineCompiler";
 import type { GenerationProfileId } from "./runtimeCapability";
 import { projectYuE2Pipeline, selectYuE2Pipeline, type YuE2PipelineSelection } from "./yue2PipelineSelection";
-import { channelFormatModuleFindings, channelFormatStandard } from "./channelFormatStandards";
+import {
+  channelFormatModuleFindings,
+  resolveChannelFormatStandard,
+  type YoutubeContentSubcategoryId,
+} from "./channelFormatStandards";
+import {
+  inferChannelOutputFormatId,
+  recommendChannelOutputFormat,
+  resolveChannelOutputFormat,
+} from "./channelOutputFormat";
+import {
+  channelOutputFormatAdmissionFindings,
+  channelOutputFormatCapabilitiesForFamily,
+  channelOutputFormatDurationRangeForFamily,
+} from "./channelOutputFormatAdmission";
+import { youtubeBenchmarkIdsFromReferences } from "./youtubeChannelBenchmarks";
 
 export interface DesignOptions {
   family: FamilyKey;
@@ -113,6 +126,14 @@ export interface DesignOptions {
    */
   runtimeTarget?: NovitaVideoRuntimeTarget;
   lengthMinutes?: number; // narrated target length
+  /** Independent delivery-shape module input; never inferred from the content family when supplied. */
+  outputFormatId?: import("./channelOutputFormat").YoutubeOutputFormatId;
+  /** Intent-based format recommendation when neither a format nor exact duration was chosen. */
+  outputFormatIntent?: import("./channelOutputFormat").YoutubeOutputFormatIntent;
+  /** Exact duration in seconds for the independent output-format module. */
+  targetSeconds?: number;
+  /** Editorial subcategory selection; independent from the renderer family. */
+  contentStandardId?: YoutubeContentSubcategoryId;
   locale?: string; // "en" | "es" | "de" …
   footageTheme?: string; // narrated-stock visual theme, e.g. "nature"
   voiceFx?: string; // narration filter, e.g. "radio"
@@ -245,21 +266,12 @@ const OPTIONAL_BLOCKS = new Set([
  * repair pass must enforce exactly the same duration law.
  */
 function lengthCheckEnvelope(
-  family: FamilyKey,
+  outputFormat: ReturnType<typeof resolveChannelOutputFormat>,
   targetSeconds: number,
 ): Readonly<{ minSeconds: number; maxSeconds: number }> {
-  if (family === "documentary_collage_short") {
-    // The renderer's native five-to-seven-beat QA envelope is deliberately a
-    // little wider than the channel's preferred 35–60s editorial target.
-    return { minSeconds: 20, maxSeconds: 60 };
-  }
-  const contract = familyDurationContract(family);
-  if (contract.inputUnit === "fixed") {
-    return { minSeconds: contract.defaultSeconds, maxSeconds: contract.defaultSeconds };
-  }
   return {
-    minSeconds: Math.max(contract.minimumSeconds, Math.round(targetSeconds * 0.6)),
-    maxSeconds: Math.min(contract.maximumSeconds, Math.round(targetSeconds * 1.8)),
+    minSeconds: Math.max(outputFormat.minimumSeconds, Math.round(targetSeconds * 0.6)),
+    maxSeconds: Math.min(outputFormat.maximumSeconds, Math.round(targetSeconds * 1.8)),
   };
 }
 
@@ -397,39 +409,25 @@ export function designPipelineCore(
     throw new Error("visual treatments currently require the cinematic Visual Matter pipeline");
   }
   const warnings: string[] = [];
-  // Per-niche reference preset auto-populates length + script style on channel
-  // inception when the operator/AI didn't specify them (so every niche launches
-  // with its research-tuned defaults — covers wizard, API, and autopilot creation).
+  // Output shape and duration belong only to the independent format module.
+  // Old callers may still pass a target time, but content family/niche defaults
+  // must never choose a canvas or silently change the requested duration.
   const preset = nichePreset(opts.nicheKey);
-  const duration = manifest.duration;
-  let lenSec: number;
-  if (opts.lengthMinutes !== undefined) {
-    lenSec = resolveFamilyEpisodeLengthSeconds(opts.family, opts.lengthMinutes);
-  } else {
-    const presetSeconds = Number(preset?.targetSeconds);
-    if (
-      Number.isFinite(presetSeconds) &&
-      presetSeconds >= duration.minimumSeconds &&
-      presetSeconds <= duration.maximumSeconds
-    ) {
-      lenSec = Math.round(presetSeconds);
-    } else {
-      lenSec = duration.defaultSeconds;
-      // A fixed-cadence product intentionally owns its timing. A long-form
-      // niche preset is not an operator-visible conflict in that case; it is
-      // simply inapplicable metadata and must not make a clean quiz look
-      // degraded in the creator or readiness gate.
-      if (duration.inputUnit !== "fixed" && Number.isFinite(presetSeconds) && presetSeconds > 0) {
-        warnings.push(
-          `${fam.label} uses its ${duration.defaultSeconds}s authored duration because the selected niche preset's ${Math.round(presetSeconds)}s target is outside this format's ${duration.minimumSeconds}–${duration.maximumSeconds}s contract.`,
-        );
-      }
-    }
-  }
-  // The parent QuizYear family remains a fixed long-form channel contract.
-  // Its supervised portrait derivative has its own preflighted 35–60s
-  // envelope and is never surfaced as an automatic family-length choice.
-  if (isSupervisedQuizShort) lenSec = 40;
+  const requestedTargetSeconds = opts.targetSeconds
+    ?? (opts.lengthMinutes !== undefined ? Math.round(opts.lengthMinutes * 60) : undefined);
+  const formatStandard = resolveChannelFormatStandard(opts.family, opts.contentStandardId);
+  const successfulChannelIds = youtubeBenchmarkIdsFromReferences(formatStandard.goldenReferences);
+  const outputFormatContract = recommendChannelOutputFormat({
+    ...(opts.outputFormatId ? { formatId: opts.outputFormatId } : {}),
+    ...(requestedTargetSeconds !== undefined ? { targetSeconds: requestedTargetSeconds } : {}),
+    ...(opts.outputFormatIntent ? { intent: opts.outputFormatIntent } : {}),
+    successfulChannelIds,
+    contentBenchmarkReferences: formatStandard.goldenReferences,
+    supportedFormatIds: channelOutputFormatCapabilitiesForFamily(opts.family),
+    supportedDurationRange: channelOutputFormatDurationRangeForFamily(opts.family),
+  });
+  const lenSec = outputFormatContract.targetSeconds;
+  const durationEnvelope = lengthCheckEnvelope(outputFormatContract, lenSec);
   // Documentary collage Shorts are a distinct native-vertical product, not a
   // cropped long-form output. Keep every upstream sizing knob inside the
   // renderer's validated 5-7 beat window even when a channel preset is long.
@@ -461,13 +459,18 @@ export function designPipelineCore(
     })
     .map((e) => {
       const params: Record<string, unknown> = { ...(e.params ?? {}) };
+      // These renderers receive geometry from the resolved format contract, not
+      // from the content archetype's historical aspect defaults.
+      if (["stock_footage", "entity_imagery", "intro_card", "quote_overlays", "timeline_assemble", "scene_compiler"].includes(e.block)) {
+        params.aspect = outputFormatContract.aspectRatio;
+      }
+      if (e.block === "keyframes") params.aspectRatio = outputFormatContract.aspectRatio;
       if (e.block === "script_gen" && lenSec) params.maxSeconds = lenSec;
       // Niche preset sets the script tone unless the archetype already pinned one.
       if (e.block === "script_gen" && preset?.scriptStyle && params.style === undefined) params.style = preset.scriptStyle;
       if (e.block === "length_check" && lenSec) {
-        const envelope = lengthCheckEnvelope(opts.family, lenSec);
-        params.minSeconds = envelope.minSeconds;
-        params.maxSeconds = envelope.maxSeconds;
+        params.minSeconds = durationEnvelope.minSeconds;
+        params.maxSeconds = durationEnvelope.maxSeconds;
       }
       // QuizYear's ordinary family contract is long-form. The sealed portrait
       // derivative is independently preflighted at 35–60 seconds, so keeping
@@ -488,8 +491,8 @@ export function designPipelineCore(
         }
         if (e.block === "script_gen") params.maxSeconds = documentaryShortTargetSec;
         if (e.block === "length_check") {
-          params.minSeconds = 20;
-          params.maxSeconds = 60;
+          params.minSeconds = durationEnvelope.minSeconds;
+          params.maxSeconds = durationEnvelope.maxSeconds;
         }
       }
       if (e.block === "stock_footage") {
@@ -531,12 +534,8 @@ export function designPipelineCore(
           params.approvedForPublish = true;
         }
       }
-      // MUSIC-LOOP LENGTH actually honored: the wizard length used to reach only
-      // script_gen/length_check (narrated-only blocks), so every lofi channel
-      // shipped the archetype's hardcoded 3-min test render.
-      if (e.block === "assemble" && opts.family === "music_loop" && lenSec) {
-        params.durationSec = lenSec;
-      }
+      // Final assembly reads the frozen channel_output_format contract from
+      // the run store; the content-specific assembly block does not own time.
       if (e.block === "loop_clips" && opts.family === "music_loop") {
         const scaling = familyTimeScalingContract("music_loop");
         if (scaling.method !== "stream_loop") {
@@ -596,7 +595,6 @@ export function designPipelineCore(
       if (entry.block === "episode_graph") params.audience = "children";
       if (entry.block === "scene_compiler") {
         params.audience = "children";
-        params.aspect = "16:9";
       }
       if (entry.block === "upload_draft") {
         params.publishMode = "draft";
@@ -1285,7 +1283,7 @@ export function designPipelineCore(
     }
   }
 
-  // The selected family/route owns episode duration. Advanced controls may
+  // The selected output-format contract owns episode duration. Advanced controls may
   // shape style inside that envelope, but may not quietly make narration,
   // loop assembly, or family-specific renderers disagree about how long the
   // episode is. This is deliberately after every designer rewrite and policy
@@ -1302,6 +1300,7 @@ export function designPipelineCore(
     isSupervisedQuizShort
       ? { lengthEnvelope: QUIZ_SHORT_PORTRAIT_LENGTH_ENVELOPE }
       : undefined,
+    outputFormatContract,
   );
   pipeline = enforcedLength.pipeline;
   if (opts.yue2Music !== undefined) {
@@ -1318,11 +1317,37 @@ export function designPipelineCore(
   const contentLane = manifest.contentLane;
   // Freeze the canonical format and identity contract at channel creation;
   // QA and Golden resolve their expectations from this same standards catalog.
-  const formatStandard = channelFormatStandard(opts.family);
   pipeline = [
-    { block: "channel_format_identity", params: { family: opts.family, standard: formatStandard } },
-    ...pipeline.filter((entry) => entry.block !== "channel_format_identity"),
+    {
+      block: "channel_output_format",
+      params: {
+        formatId: outputFormatContract.formatId,
+        targetSeconds: outputFormatContract.targetSeconds,
+        decisionBasis: outputFormatContract.decision.basis,
+        ...(opts.outputFormatIntent ? { intent: opts.outputFormatIntent } : {}),
+        successfulChannelIds: outputFormatContract.decision.successfulChannelIds,
+        selectionEvidenceChannelIds: outputFormatContract.decision.selectionEvidenceChannelIds,
+        contentBenchmarkReferences: formatStandard.goldenReferences,
+      },
+    },
+    {
+      block: "channel_format_identity",
+      params: {
+        family: opts.family,
+        ...(opts.contentStandardId ? { contentStandardId: opts.contentStandardId } : {}),
+        standard: formatStandard,
+      },
+    },
+    ...pipeline.filter((entry) => entry.block !== "channel_format_identity" && entry.block !== "channel_output_format"),
   ];
+  const outputFormatFindings = channelOutputFormatAdmissionFindings({
+    family: opts.family,
+    outputFormat: outputFormatContract,
+    pipeline,
+  });
+  if (outputFormatFindings.length) {
+    throw new Error(`selected output format is not supported by this render pipeline: ${outputFormatFindings.join("; ")}`);
+  }
   const formatModuleFindings = channelFormatModuleFindings(opts.family, pipeline.map((entry) => entry.block));
   if (formatModuleFindings.length) throw new Error(formatModuleFindings.join("; "));
   assertPipelineMatchesContentLane(contentLane, pipeline);
@@ -1427,6 +1452,7 @@ export function enforceLengthContract(
     /** A sealed route may narrow a parent family's generic envelope. */
     lengthEnvelope?: Readonly<{ minSeconds: number; maxSeconds: number }>;
   }>,
+  outputFormat?: ReturnType<typeof resolveChannelOutputFormat>,
 ): { pipeline: PipelineEntry[]; changed: string[] } {
   const overrideEnvelope = options?.lengthEnvelope;
   if (
@@ -1457,11 +1483,18 @@ export function enforceLengthContract(
     ) pin("targetSeconds", lenSec);
     if (e.block === "script_gen") pin("maxSeconds", lenSec);
     if (e.block === "length_check") {
-      const envelope = overrideEnvelope ?? lengthCheckEnvelope(family, lenSec);
+      const resolvedFormat = outputFormat ?? resolveChannelOutputFormat({
+        formatId: inferChannelOutputFormatId(lenSec),
+        targetSeconds: lenSec,
+      });
+      const envelope = overrideEnvelope ?? lengthCheckEnvelope(resolvedFormat, lenSec);
       pin("minSeconds", envelope.minSeconds);
       pin("maxSeconds", envelope.maxSeconds);
     }
-    if (e.block === "assemble" && family === "music_loop") pin("durationSec", lenSec);
+    if (e.block === "assemble" && family === "music_loop" && p.durationSec !== undefined) {
+      changed.push(`assemble.durationSec: ${String(p.durationSec)}→channel_output_format`);
+      delete p.durationSec;
+    }
     if (e.block === "metadata" && e.version === DELIVERY_METADATA_VERSION) pin("targetDurationSec", lenSec);
     if (e.block === "loop_clips" && family === "music_loop") {
       const scaling = familyTimeScalingContract("music_loop");

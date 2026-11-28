@@ -26,6 +26,13 @@ assert.deepEqual(
   "every registered executable block must have a browser-safe module card",
 );
 
+const outputFormatCard = moduleCard("channel_output_format");
+const channelIdentityCard = moduleCard("channel_format_identity");
+assert.ok(outputFormatCard, "the automatic output-format step must be a first-class pipeline module");
+assert.match(outputFormatCard.does ?? "", /duration.*aspect ratio.*successful-channel examples/i);
+assert.ok(channelIdentityCard, "content identity remains a separate pipeline module");
+assert.match(channelIdentityCard.does ?? "", /without choosing video duration or aspect ratio/i);
+
 const intentionalVirtualCards = new Set(["show-bible"]);
 const staleRegistryCards = Object.keys(MODULE_REGISTRY)
   .filter((blockId) => !executableIds.includes(blockId) && !intentionalVirtualCards.has(blockId))
